@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PERT Monte Carlo Simulation</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7fb;color:#172033;font-family:Arial,Helvetica,sans-serif}
+header{background:#111827;color:#fff;padding:24px 32px}header h1{margin:0;font-size:28px}header p{margin:6px 0 0;color:#cbd5e1}
+.container{max-width:1750px;margin:auto;padding:24px}.card{background:#fff;border-radius:15px;margin-bottom:24px;box-shadow:0 5px 25px #0000000d;overflow:hidden}
+.cardhead{padding:20px 24px;border-bottom:1px solid #e5e7eb}.cardhead h2{margin:0;font-size:21px}.cardhead p{margin:6px 0 0;color:#64748b;font-size:14px}.content{padding:22px}
+.note{background:#eff6ff;border-left:4px solid #2563eb;padding:13px;border-radius:6px;line-height:1.6;font-size:14px;margin-bottom:18px}
+.wrap{overflow:auto}table{width:100%;border-collapse:collapse}th{background:#1e293b;color:#fff;padding:11px 9px;font-size:13px;white-space:nowrap}td{padding:8px;border-bottom:1px solid #e5e7eb;text-align:center;font-size:14px}
+input{width:100%;padding:9px;border:1px solid #cbd5e1;border-radius:7px;font-size:14px}input:focus{outline:0;border-color:#2563eb;box-shadow:0 0 0 2px #2563eb1f}
+.controls,.toolbar{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-top:18px}.control{width:220px}.control label{display:block;font-size:12px;font-weight:bold;color:#475569;margin-bottom:6px}
+button{border:0;border-radius:7px;padding:10px 16px;cursor:pointer;font-weight:600}.primary{background:#2563eb;color:#fff}.secondary{background:#e2e8f0;color:#1e293b}.danger{background:#fee2e2;color:#991b1b}button:disabled{opacity:.45;cursor:not-allowed}
+.status{margin-top:14px;padding:12px;background:#f8fafc;border-radius:7px;color:#475569;font-size:14px}.error{display:none;margin-top:14px;padding:12px;background:#fee2e2;color:#991b1b;border-radius:7px}
+.toolbar{justify-content:space-between;align-items:center}.buttons{display:flex;gap:8px;flex-wrap:wrap}.help{color:#64748b;font-size:13px}
+.diagram{overflow:auto;min-height:650px;border-top:1px solid #e5e7eb;background:linear-gradient(#e8eef5 1px,transparent 1px),linear-gradient(90deg,#e8eef5 1px,transparent 1px);background-size:25px 25px}
+svg{display:block}.activity-node{fill:#fff;stroke:#334155;stroke-width:2}.critical-node{fill:#fff7ed;stroke:#dc2626;stroke-width:3}.start-node{fill:#dcfce7;stroke:#16a34a;stroke-width:2.5}.end-node{fill:#fee2e2;stroke:#dc2626;stroke-width:2.5}
+.node-title{font-size:21px;font-weight:bold;fill:#111827;pointer-events:none}.node-info{font-size:11px;fill:#64748b;pointer-events:none}.node-critical{font-size:10px;font-weight:bold;fill:#dc2626;pointer-events:none}
+.arrow{fill:none;stroke:#64748b;stroke-width:2;pointer-events:none}.arrow-critical{fill:none;stroke:#dc2626;stroke-width:3;pointer-events:none}
+.activity-group,.special-group{cursor:grab;user-select:none}.activity-group:active,.special-group:active{cursor:grabbing}
+.results{min-width:1250px}.critical-yes{background:#fee2e2;color:#991b1b;font-weight:bold}.critical-no{background:#ecfdf5;color:#166534}.sum-high{background:#fecaca;color:#991b1b;font-weight:bold}.sum-mid{background:#fef3c7;color:#92400e;font-weight:bold}.sum-low{background:#dcfce7;color:#166534;font-weight:bold}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-top:22px}.stat{border:1px solid #dbe3ee;border-radius:10px;padding:16px;text-align:center}.label{font-size:12px;color:#64748b;margin-bottom:7px}.value{font-size:23px;font-weight:bold}.path{grid-column:span 2}.path .value{font-size:17px}
+.refs{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:24px}.ref{border:1px solid #e2e8f0;border-radius:12px;padding:18px;text-align:center}.ref b{display:block;font-size:12px;color:#64748b}.ref strong{display:block;font-size:30px;margin:8px}.ref small{color:#64748b}.green{border-top:4px solid #16a34a}.green strong{color:#15803d}.blue{border-top:4px solid #2563eb}.blue strong{color:#1d4ed8}.red{border-top:4px solid #dc2626}.red strong{color:#b91c1c}
+.chartbox{border:1px solid #e2e8f0;border-radius:14px;padding:22px}.charttitle{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}.charttitle h3{margin:0}.charttitle p{margin:5px 0 0;color:#64748b;font-size:13px}.total{background:#f1f5f9;padding:9px 14px;border-radius:8px;color:#64748b}
+.chart{height:440px;display:flex;align-items:flex-end;gap:5px;padding:40px 20px 60px 55px;position:relative;border-left:2px solid #334155;border-bottom:2px solid #334155;background:repeating-linear-gradient(to top,transparent 0,transparent 79px,#e5e7eb 80px);overflow-x:auto}
+.barwrap{height:100%;flex:1;min-width:75px;max-width:150px;display:flex;align-items:flex-end;justify-content:center;position:relative}.bar{width:92%;min-height:2px;border-radius:7px 7px 0 0;position:relative}.bar.green{background:linear-gradient(180deg,#86efac,#22c55e)}.bar.blue{background:linear-gradient(180deg,#93c5fd,#3b82f6)}.bar.red{background:linear-gradient(180deg,#fca5a5,#ef4444)}.count{position:absolute;top:-28px;left:50%;transform:translateX(-50%);font-size:13px;font-weight:800}.range{position:absolute;bottom:-47px;left:50%;transform:translateX(-50%);width:110px;text-align:center;font-size:11px;color:#475569;white-space:nowrap}
+.legend{display:flex;justify-content:center;gap:25px;margin-top:18px;flex-wrap:wrap}.legend span{font-size:12px;color:#475569}.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px}.dg{background:#22c55e}.db{background:#3b82f6}.dr{background:#ef4444}
+.empty{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;color:#94a3b8;white-space:nowrap}.empty strong{display:block;color:#475569;margin-bottom:5px}
+@media(max-width:1100px){.stats{grid-template-columns:repeat(2,1fr)}}@media(max-width:800px){.refs{grid-template-columns:1fr}.charttitle{flex-direction:column;align-items:flex-start}}@media(max-width:600px){.container{padding:12px}.stats{grid-template-columns:1fr}.path{grid-column:span 1}}
+</style>
+</head>
+<body>
+<header><h1>PERT Simulation</h1><p>PERT network analysis with Beta-distributed project-duration simulation</p></header>
+
+<div class="container">
+
+<div class="card">
+<div class="cardhead"><h2>1. Activity Input</h2><p>Enter activity relationships and duration estimates.</p></div>
+<div class="content">
+<div class="wrap"><table><thead><tr><th>Activity</th><th>Predecessor</th><th>Optimistic (a)</th><th>Most Likely (m)</th><th>Pessimistic (b)</th><th>Remove</th></tr></thead><tbody id="inputBody"></tbody></table></div>
+<div class="controls">
+<div class="control"><label>Number of Simulations</label><input id="simulationCount" type="number" min="1" value="1200"></div>
+<div class="control"><label>Required Project Duration</label><input id="requiredDuration" type="number" min="0" value="19"></div>
+<button class="secondary" onclick="addRow()">+ Add Activity</button><button class="secondary" onclick="loadExample()">Load Example</button><button class="primary" onclick="runAll()">RUN SIMULATIONS</button><button class="secondary" onclick="runOne()">RUN ONE SIMULATION</button><button class="danger" onclick="clearAll()">Clear</button>
+</div>
+<div id="error" class="error"></div><div id="status" class="status">Ready.</div>
+</div></div>
+
+<div class="card">
+<div class="cardhead"><h2>2. Activity Network</h2><p>Drag any activity, START, or END box. The arrows automatically follow.</p></div>
+<div class="content">
+<div class="toolbar"><div class="help"><b>Drag & drop:</b> move boxes to fix visual overlaps. Positions are remembered between simulations.</div><div class="buttons"><button class="secondary" onclick="resetLayout()">Reset Layout</button><button id="prev" class="secondary" onclick="prevSim()" disabled>← Previous</button><button id="next" class="secondary" onclick="nextSim()" disabled>Next →</button></div></div>
+<div style="margin-top:12px;font-weight:bold">Current Simulation: <span id="simDisplay">—</span></div>
+</div>
+<div class="diagram"><svg id="diagram" width="1500" height="700"></svg></div>
+</div>
+
+<div class="card">
+<div class="cardhead"><h2>3. PERT Results</h2><p>Current simulation values. Summary is calculated across all completed simulations.</p></div>
+<div class="content">
+<div class="wrap"><table class="results"><thead><tr><th>Activity</th><th>a</th><th>m</th><th>b</th><th>Alpha</th><th>Beta</th><th>Duration</th><th>Predecessor</th><th>ES</th><th>EF</th><th>LS</th><th>LF</th><th>Critical</th><th>Summary</th></tr></thead><tbody id="resultBody"></tbody></table></div>
+<div class="stats">
+<div class="stat"><div class="label">Completed Simulations</div><div id="completed" class="value">0</div></div>
+<div class="stat"><div class="label">Current Project Duration</div><div id="currentDuration" class="value">—</div></div>
+<div class="stat"><div class="label">Average Project Duration</div><div id="average" class="value">—</div></div>
+<div class="stat"><div class="label">Maximum Duration</div><div id="maximum" class="value">—</div></div>
+<div class="stat"><div class="label">Minimum Duration</div><div id="minimum" class="value">—</div></div>
+<div class="stat"><div class="label">Required Duration</div><div id="requiredDisplay" class="value">19</div></div>
+<div class="stat"><div class="label">Probability of Meeting Requirement</div><div id="probability" class="value">—</div></div>
+<div class="stat path"><div class="label">Current Critical Path</div><div id="criticalPath" class="value">—</div></div>
+</div>
+</div></div>
+
+<div class="card">
+<div class="cardhead"><h2>4. Project Duration Distribution</h2><p>Green = before most-likely interval, blue = interval containing most-likely duration, red = after it.</p></div>
+<div class="content">
+<div class="refs">
+<div class="ref green"><b>Optimistic Project Duration</b><strong id="refA">—</strong><small>Complete network using all Optimistic (a) durations</small></div>
+<div class="ref blue"><b>Most Likely Project Duration</b><strong id="refM">—</strong><small>Complete network using all Most Likely (m) durations</small></div>
+<div class="ref red"><b>Pessimistic Project Duration</b><strong id="refB">—</strong><small>Complete network using all Pessimistic (b) durations</small></div>
+</div>
+<div class="chartbox">
+<div class="charttitle"><div><h3>Simulated Project Duration</h3><p>Number of simulations falling in each duration range</p></div><div class="total">Simulations: <b id="chartCount">0</b></div></div>
+<div id="chart" class="chart"><div class="empty"><strong>No simulations yet</strong>Click <b>RUN ONE SIMULATION</b> to generate results.</div></div>
+</div>
+<div class="legend"><span><i class="dot dg"></i>Before Most Likely</span><span><i class="dot db"></i>Most Likely Interval</span><span><i class="dot dr"></i>After Most Likely</span></div>
+</div></div>
+</div>
+
+<script>
+/* =========================
+   STATE
+========================= */
+let activities=[],simulations=[],current=-1,positions={};
+const NW=170,NH=100,XG=240,YG=70,SIDE=110;
+
+/* =========================
+   INPUT
+========================= */
+function addRow(id="",pred="",a="",m="",b=""){
+ const tr=document.createElement("tr");
+ tr.innerHTML=`<td><input class="act" value="${esc(id)}" placeholder="A"></td>
+ <td><input class="pred" value="${esc(pred)}" placeholder="A,B"></td>
+ <td><input class="a" type="number" value="${a}" placeholder="1"></td>
+ <td><input class="m" type="number" value="${m}" placeholder="2"></td>
+ <td><input class="b" type="number" value="${b}" placeholder="3"></td>
+ <td><button class="danger" onclick="this.closest('tr').remove()">×</button></td>`;
+ document.getElementById("inputBody").appendChild(tr);
+}
+function read(){
+ return [...document.querySelectorAll("#inputBody tr")].map(r=>{
+  const id=r.querySelector(".act").value.trim();if(!id)return null;
+  const p=r.querySelector(".pred").value.trim();
+  return {id,predecessors:p?p.split(",").map(x=>x.trim()).filter(Boolean):[],
+          a:+r.querySelector(".a").value,m:+r.querySelector(".m").value,b:+r.querySelector(".b").value};
+ }).filter(Boolean);
+}
+function validate(d){
+ if(!d.length)return"Enter at least one activity.";
+ const set=new Set();
+ for(const x of d){
+  if(set.has(x.id))return`Duplicate activity: ${x.id}`;set.add(x.id);
+  if(![x.a,x.m,x.b].every(Number.isFinite))return`Invalid duration for ${x.id}.`;
+  if(x.a>x.m||x.m>x.b)return`${x.id}: a ≤ m ≤ b is required.`;
+  if(x.a<0||x.m<0||x.b<0)return`${x.id}: durations cannot be negative.`;
+ }
+ for(const x of d)for(const p of x.predecessors){
+  if(!set.has(p))return`${x.id} has unknown predecessor: ${p}`;
+  if(p===x.id)return`${x.id} cannot be its own predecessor.`;
+ }
+ return null;
+}
+
+/* =========================
+   EXCEL ALPHA / BETA
+========================= */
+function alpha(a,m,b){
+ if(b===a)return 4;
+ return(2*(b+4*m-5*a)/(3*b-3*a))*(1+4*((m-a)*(b-m))/((b-a)**2));
+}
+function beta(a,m,b){
+ if(b===a)return 4;
+ return(2*(5*b-4*m-a)/(3*b-3*a))*(1+4*((m-a)*(b-m))/((b-a)**2));
+}
+
+/* =========================
+   BETA INV / BETAINV
+========================= */
+function lg(z){
+ const c=[676.5203681218851,-1259.1392167224028,771.32342877765313,-176.61502916214059,12.507343278686905,-.13857109526572012,9.984369578019572e-6,1.505632735149312e-7];
+ if(z<.5)return Math.log(Math.PI)-Math.log(Math.sin(Math.PI*z))-lg(1-z);
+ z--;let x=.9999999999998099;for(let i=0;i<c.length;i++)x+=c[i]/(z+i+1);
+ const t=z+c.length-.5;return .5*Math.log(2*Math.PI)+(z+.5)*Math.log(t)-t+Math.log(x);
+}
+function bcf(a,b,x){
+ const MAX=200,EPS=3e-12,FPMIN=1e-300;
+ const qab=a+b,qap=a+1,qam=a-1;let c=1,d=1-qab*x/qap;if(Math.abs(d)<FPMIN)d=FPMIN;d=1/d;let h=d;
+ for(let m=1;m<=MAX;m++){
+  const m2=2*m;
+  let aa=m*(b-m)*x/((qam+m2)*(a+m2));d=1+aa*d;if(Math.abs(d)<FPMIN)d=FPMIN;c=1+aa/c;if(Math.abs(c)<FPMIN)c=FPMIN;d=1/d;h*=d*c;
+  aa=-(a+m)*(qab+m)*x/((a+m2)*(qap+m2));d=1+aa*d;if(Math.abs(d)<FPMIN)d=FPMIN;c=1+aa/c;if(Math.abs(c)<FPMIN)c=FPMIN;d=1/d;
+  const del=d*c;h*=del;if(Math.abs(del-1)<EPS)break;
+ }
+ return h;
+}
+function ibeta(x,a,b){
+ if(x<=0)return 0;if(x>=1)return 1;
+ const bt=Math.exp(lg(a+b)-lg(a)-lg(b)+a*Math.log(x)+b*Math.log(1-x));
+ return x<(a+1)/(a+b+2)?bt*bcf(a,b,x)/a:1-bt*bcf(b,a,1-x)/b;
+}
+function betainv(p,a,b){
+ if(p<=0)return 0;if(p>=1)return 1;let lo=0,hi=1;
+ for(let i=0;i<80;i++){const mid=(lo+hi)/2;if(ibeta(mid,a,b)<p)lo=mid;else hi=mid}
+ return(lo+hi)/2;
+}
+function randomDuration(a,m,b){
+ if(a===b)return Math.round(a);
+ const p=Math.random(),z=betainv(p,alpha(a,m,b),beta(a,m,b));
+ return Math.round(a+z*(b-a));
+}
+
+/* =========================
+   NETWORK
+========================= */
+function topo(d){
+ const indeg={},next={};d.forEach(x=>{indeg[x.id]=x.predecessors.length;next[x.id]=[]});
+ d.forEach(x=>x.predecessors.forEach(p=>next[p].push(x.id)));
+ const q=d.filter(x=>indeg[x.id]===0).map(x=>x.id),o=[];
+ while(q.length){const id=q.shift();o.push(id);next[id].forEach(n=>{if(--indeg[n]===0)q.push(n)})}
+ if(o.length!==d.length)throw Error("Circular dependency detected.");
+ return o;
+}
+function simulate(d){
+ const order=topo(d),n={};
+ d.forEach(x=>n[x.id]={id:x.id,predecessors:[...x.predecessors],successors:[],
+  a:x.a,m:x.m,b:x.b,alpha:alpha(x.a,x.m,x.b),beta:beta(x.a,x.m,x.b),
+  duration:randomDuration(x.a,x.m,x.b),ES:0,EF:0,LS:0,LF:0,critical:0});
+ d.forEach(x=>x.predecessors.forEach(p=>n[p].successors.push(x.id)));
+ order.forEach(id=>{const x=n[id];x.ES=x.predecessors.length?Math.max(...x.predecessors.map(p=>n[p].EF)):0;x.EF=x.ES+x.duration});
+ const terminals=d.filter(x=>!n[x.id].successors.length),eop=Math.max(...terminals.map(x=>n[x.id].EF));
+ for(let i=order.length-1;i>=0;i--){const x=n[order[i]];x.LF=x.successors.length?Math.min(...x.successors.map(s=>n[s].LS)):eop;x.LS=x.LF-x.duration;x.critical=x.ES===x.LS?1:0}
+ return{nodes:n,EOP:eop,criticalPaths:criticalPaths(d,n)};
+}
+function criticalPaths(d,n){
+ const starts=d.filter(x=>!x.predecessors.length&&n[x.id].critical),paths=[];
+ function walk(id,path){const x=n[id],p=[...path,id];if(!x.successors.length){paths.push(p);return}x.successors.filter(s=>n[s].critical).forEach(s=>walk(s,p))}
+ starts.forEach(x=>walk(x.id,[]));return paths;
+}
+
+/* =========================
+   RUNNING
+========================= */
+function runAll(){
+ try{
+  hideErr();const d=read(),v=validate(d);if(v)return showErr(v);
+  const count=+document.getElementById("simulationCount").value;
+  if(!Number.isInteger(count)||count<1)return showErr("Number of simulations must be at least 1.");
+  activities=d;simulations=[];for(let i=0;i<count;i++)simulations.push(simulate(d));
+  current=0;renderCurrent();stats();graph();document.getElementById("status").textContent=`${count} simulations completed successfully.`;
+ }catch(e){showErr(e.message)}
+}
+function runOne(){
+ try{
+  hideErr();const d=read(),v=validate(d);if(v)return showErr(v);
+  if(JSON.stringify(d)!==JSON.stringify(activities)){activities=d;simulations=[];current=-1;positions={}}
+  simulations.push(simulate(activities));current=simulations.length-1;renderCurrent();stats();graph();
+  document.getElementById("status").textContent=`Simulation ${simulations.length} completed. Project Duration = ${simulations.at(-1).EOP}.`;
+ }catch(e){showErr(e.message)}
+}
+
+/* =========================
+   RESULTS
+========================= */
+function summary(id){return simulations.filter(s=>s.nodes[id]?.critical).length/simulations.length}
+function renderResults(s){
+ const tb=document.getElementById("resultBody");tb.innerHTML="";
+ activities.forEach(a=>{const n=s.nodes[a.id],q=summary(a.id);
+  const cls=q>=.75?"sum-high":q>=.25?"sum-mid":"sum-low";
+  const tr=document.createElement("tr");
+  tr.innerHTML=`<td><b>${esc(a.id)}</b></td><td>${a.a}</td><td>${a.m}</td><td>${a.b}</td>
+  <td>${n.alpha.toFixed(1)}</td><td>${n.beta.toFixed(1)}</td><td><b>${n.duration}</b></td>
+  <td>${a.predecessors.length?esc(a.predecessors.join(", ")):"—"}</td><td>${n.ES}</td><td>${n.EF}</td><td>${n.LS}</td><td>${n.LF}</td>
+  <td class="${n.critical?"critical-yes":"critical-no"}">${n.critical}</td><td class="${cls}">${(q*100).toFixed(0)}%</td>`;
+  tb.appendChild(tr);
+ });
+}
+function renderCurrent(){
+ if(current<0||!simulations.length)return;
+ const s=simulations[current];renderResults(s);renderDiagram(s);nav();
+}
+function nav(){
+ document.getElementById("prev").disabled=current<=0;
+ document.getElementById("next").disabled=current>=simulations.length-1;
+ document.getElementById("simDisplay").textContent=`${current+1} / ${simulations.length}`;
+ document.getElementById("currentDuration").textContent=simulations[current]?.EOP??"—";
+ document.getElementById("criticalPath").textContent=simulations[current]?.criticalPaths?.map(x=>x.join(" → ")).join(" | ")||"None";
+}
+function prevSim(){if(current>0){current--;renderCurrent()}}
+function nextSim(){if(current<simulations.length-1){current++;renderCurrent()}}
+
+/* =========================
+   STATISTICS
+========================= */
+function stats(){
+ if(!simulations.length)return;
+ const ds=simulations.map(x=>x.EOP),req=+document.getElementById("requiredDuration").value;
+ document.getElementById("completed").textContent=ds.length;
+ document.getElementById("average").textContent=(ds.reduce((a,b)=>a+b,0)/ds.length).toFixed(1);
+ document.getElementById("maximum").textContent=Math.max(...ds);
+ document.getElementById("minimum").textContent=Math.min(...ds);
+ document.getElementById("requiredDisplay").textContent=req;
+ document.getElementById("probability").textContent=`${(ds.filter(x=>x<=req).length/ds.length*100).toFixed(0)}%`;
+}
+document.getElementById("requiredDuration").addEventListener("input",stats);
+
+/* =========================
+   REFERENCE DURATIONS
+========================= */
+function ref(type){
+ const o=topo(activities),ef={};
+ o.forEach(id=>{const a=activities.find(x=>x.id===id),es=a.predecessors.length?Math.max(...a.predecessors.map(p=>ef[p])):0;ef[id]=es+a[type]});
+ return Math.max(...activities.filter(a=>!activities.some(b=>b.predecessors.includes(a.id))).map(a=>ef[a.id]));
+}
+function refs(){return{a:ref("a"),m:ref("m"),b:ref("b")}}
+
+/* =========================
+   GRAPH
+========================= */
+function graph(){
+ const c=document.getElementById("chart");
+ if(!activities.length){c.innerHTML=`<div class="empty"><strong>No project data</strong>Add activities and run simulations.</div>`;return}
+ const r=refs();document.getElementById("refA").textContent=r.a;document.getElementById("refM").textContent=r.m;document.getElementById("refB").textContent=r.b;
+ const ds=simulations.map(x=>x.EOP);document.getElementById("chartCount").textContent=ds.length;
+ if(!ds.length){c.innerHTML=`<div class="empty"><strong>No simulations yet</strong>Click <b>RUN ONE SIMULATION</b> to generate results.</div>`;return}
+ let min=Math.floor(Math.min(r.a,r.m,r.b,...ds)),max=Math.ceil(Math.max(r.a,r.m,r.b,...ds));if(min===max){min--;max++}
+ const bins=Array.from({length:8},(_,i)=>{const w=(max-min)/8;return{start:min+i*w,end:i===7?max:min+(i+1)*w,count:0}});
+ ds.forEach(v=>{let i=Math.floor((v-min)/(max-min)*8);i=Math.max(0,Math.min(7,i));bins[i].count++});
+ const mx=Math.max(1,...bins.map(x=>x.count));c.innerHTML="";
+ bins.forEach(b=>{const w=document.createElement("div");w.className="barwrap";const h=document.createElement("div");
+  h.className="bar "+(b.end<=r.m?"green":b.start<=r.m&&b.end>=r.m?"blue":"red");h.style.height=`${b.count/mx*82}%`;
+  h.innerHTML=`<div class="count">${b.count}</div><div class="range">${fmt(b.start)} – ${fmt(b.end)}</div>`;w.appendChild(h);c.appendChild(w);
+ });
+}
+
+/* =========================
+   DRAGGABLE DIAGRAM
+========================= */
+function autoLayout(s){
+ const order=topo(activities),level={};
+ order.forEach(id=>{const n=s.nodes[id];level[id]=n.predecessors.length?Math.max(...n.predecessors.map(p=>level[p]))+1:1});
+ const groups={};activities.forEach(a=>(groups[level[a.id]]??=[]).push(a.id));
+ const maxLevel=Math.max(...Object.values(level)),rows=Math.max(...Object.values(groups).map(x=>x.length),1);
+ const height=Math.max(650,rows*(NH+YG)+180),width=SIDE*2+(maxLevel+1)*XG,p={};
+ p.START={x:55,y:height/2};
+ for(let l=1;l<=maxLevel;l++){const ids=groups[l]||[],total=ids.length*NH+Math.max(0,ids.length-1)*YG,first=(height-total)/2;
+  ids.forEach((id,i)=>p[id]={x:SIDE+l*XG,y:first+i*(NH+YG)+NH/2});
+ }
+ p.END={x:SIDE+(maxLevel+1)*XG,y:height/2};
+ Object.keys(p).forEach(id=>{if(!positions[id])positions[id]={...p[id]};else p[id]={...positions[id]}});
+ return{p,width,height};
+}
+function renderDiagram(s){
+ const svg=document.getElementById("diagram"),L=autoLayout(s);svg.setAttribute("width",L.width);svg.setAttribute("height",L.height);svg.innerHTML="";
+ const defs=document.createElementNS("http://www.w3.org/2000/svg","defs"),marker=document.createElementNS("http://www.w3.org/2000/svg","marker");
+ marker.id="arrow";marker.setAttribute("markerWidth",10);marker.setAttribute("markerHeight",10);marker.setAttribute("refX",9);marker.setAttribute("refY",3);marker.setAttribute("orient","auto");
+ const ar=document.createElementNS("http://www.w3.org/2000/svg","path");ar.setAttribute("d","M0,0 L0,6 L9,3 z");ar.setAttribute("fill","#64748b");marker.appendChild(ar);defs.appendChild(marker);svg.appendChild(defs);
+ const edges=document.createElementNS("http://www.w3.org/2000/svg","g");edges.id="edges";const nodes=document.createElementNS("http://www.w3.org/2000/svg","g");nodes.id="nodes";svg.append(edges,nodes);
+ drawEdges(edges,L.p,s);
+ special(nodes,L.p.START,"START","start-node");activities.forEach(a=>activityNode(nodes,L.p[a.id],a,s.nodes[a.id]));special(nodes,L.p.END,"END","end-node");
+}
+function right(id,p){return p.x+(id==="START"||id==="END"?50:NW/2)}
+function left(id,p){return p.x-(id==="START"||id==="END"?50:NW/2)}
+function drawEdges(layer,p,s){
+ const n=s.nodes;
+ activities.filter(a=>!a.predecessors.length).forEach(a=>edge(layer,"START",a.id,p,n[a.id].critical));
+ activities.forEach(a=>a.predecessors.forEach(pr=>edge(layer,pr,a.id,p,n[pr].critical&&n[a.id].critical)));
+ activities.filter(a=>!n[a.id].successors.length).forEach(a=>edge(layer,a.id,"END",p,n[a.id].critical));
+}
+function edge(layer,from,to,p,critical){
+ const a=p[from],b=p[to],sx=right(from,a),tx=left(to,b),mx=(sx+tx)/2;
+ const d=Math.abs(a.y-b.y)<2?`M ${sx} ${a.y} L ${tx} ${b.y}`:`M ${sx} ${a.y} L ${mx} ${a.y} L ${mx} ${b.y} L ${tx} ${b.y}`;
+ const x=document.createElementNS("http://www.w3.org/2000/svg","path");x.setAttribute("d",d);x.setAttribute("class",critical?"arrow-critical":"arrow");x.setAttribute("marker-end","url(#arrow)");layer.appendChild(x);
+}
+function addText(g,x,y,t,cls){const e=document.createElementNS("http://www.w3.org/2000/svg","text");e.setAttribute("x",x);e.setAttribute("y",y);e.setAttribute("text-anchor","middle");e.setAttribute("class",cls);e.textContent=t;g.appendChild(e)}
+function activityNode(layer,p,a,n){
+ const g=document.createElementNS("http://www.w3.org/2000/svg","g");g.classList.add("activity-group");g.dataset.id=a.id;g.setAttribute("transform",`translate(${p.x},${p.y})`);
+ const r=document.createElementNS("http://www.w3.org/2000/svg","rect");r.setAttribute("x",-85);r.setAttribute("y",-50);r.setAttribute("width",170);r.setAttribute("height",100);r.setAttribute("rx",12);r.setAttribute("class",n.critical?"critical-node":"activity-node");g.appendChild(r);
+ addText(g,0,-27,a.id,"node-title");addText(g,0,-5,`${a.a} – ${a.m} – ${a.b}`,"node-info");addText(g,0,17,`Duration = ${n.duration}`,"node-info");if(n.critical)addText(g,0,38,"CRITICAL","node-critical");
+ drag(g,a.id);layer.appendChild(g);
+}
+function special(layer,p,label,cls){
+ const g=document.createElementNS("http://www.w3.org/2000/svg","g");g.classList.add("special-group");g.dataset.id=label;g.setAttribute("transform",`translate(${p.x},${p.y})`);
+ const r=document.createElementNS("http://www.w3.org/2000/svg","rect");r.setAttribute("x",-50);r.setAttribute("y",-35);r.setAttribute("width",100);r.setAttribute("height",70);r.setAttribute("rx",12);r.setAttribute("class",cls);g.appendChild(r);addText(g,0,7,label,"node-title");drag(g,label);layer.appendChild(g);
+}
+function drag(g,id){
+ g.addEventListener("pointerdown",e=>{
+  e.preventDefault();const svg=document.getElementById("diagram"),start=point(svg,e.clientX,e.clientY),p=positions[id],ox=start.x-p.x,oy=start.y-p.y;
+  function move(ev){
+   const q=point(svg,ev.clientX,ev.clientY),special=id==="START"||id==="END",hw=special?50:NW/2,hh=special?35:NH/2,w=+svg.getAttribute("width"),h=+svg.getAttribute("height");
+   const x=Math.max(hw+10,Math.min(w-hw-10,q.x-ox)),y=Math.max(hh+10,Math.min(h-hh-10,q.y-oy));
+   positions[id]={x,y};g.setAttribute("transform",`translate(${x},${y})`);redrawEdges();
+  }
+  function up(){document.removeEventListener("pointermove",move);document.removeEventListener("pointerup",up)}
+  document.addEventListener("pointermove",move);document.addEventListener("pointerup",up,{once:true});
+ });
+}
+function point(svg,x,y){const p=svg.createSVGPoint();p.x=x;p.y=y;return p.matrixTransform(svg.getScreenCTM().inverse())}
+function redrawEdges(){
+ if(current<0)return;const layer=document.getElementById("edges");if(!layer)return;layer.innerHTML="";drawEdges(layer,positions,simulations[current]);
+}
+function resetLayout(){
+ if(current<0)return;const L=autoLayout(simulations[current]);positions={};Object.keys(L.p).forEach(id=>positions[id]={...L.p[id]});renderDiagram(simulations[current]);document.getElementById("status").textContent="Layout reset.";
+}
+
+/* =========================
+   LOAD / CLEAR
+========================= */
+function loadExample(){
+ document.getElementById("inputBody").innerHTML="";
+ addRow("A","",1,2,3);addRow("B","",3,4,5);addRow("C","A",2,3,4);addRow("D","A,B",4,5,7);addRow("E","C",2,3,4);addRow("F","C",2,3,5);addRow("G","D,E",3,4,6);addRow("H","F,G",4,6,7);
+ activities=read();simulations=[];current=-1;positions={};clearDisplay();graph();nav();
+}
+function clearAll(){
+ document.getElementById("inputBody").innerHTML="";document.getElementById("resultBody").innerHTML="";document.getElementById("diagram").innerHTML="";
+ activities=[];simulations=[];current=-1;positions={};clearDisplay();document.getElementById("chart").innerHTML=`<div class="empty"><strong>No simulations yet</strong>Add activities and run a simulation.</div>`;document.getElementById("status").textContent="Ready.";nav();
+}
+function clearDisplay(){
+ ["simDisplay","currentDuration","average","maximum","minimum","probability","criticalPath","refA","refM","refB"].forEach(id=>document.getElementById(id).textContent="—");
+ document.getElementById("completed").textContent="0";document.getElementById("chartCount").textContent="0";
+ document.getElementById("requiredDisplay").textContent=document.getElementById("requiredDuration").value||"0";
+}
+function showErr(x){const e=document.getElementById("error");e.textContent=x;e.style.display="block"}function hideErr(){document.getElementById("error").style.display="none"}
+function esc(x){return String(x).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#039;")}
+function fmt(x){return Number.isInteger(x)?String(x):x.toFixed(1)}
+
+/* =========================
+   START
+========================= */
+loadExample();
+</script>
+</body>
+</html>

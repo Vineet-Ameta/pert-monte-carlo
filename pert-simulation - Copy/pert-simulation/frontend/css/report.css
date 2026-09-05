@@ -1,0 +1,239 @@
+/* =========================================================
+   report.css — MEETING / PRINT REPORT & EXPORT STYLES (Stage 8)
+   ========================================================= */
+
+.report-section {
+  margin-top: 24px;
+}
+
+.report-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  background: #f8fafc;
+  padding: 12px 18px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+}
+
+.report-btn-group {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.report-sheet {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 28px 32px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.04);
+}
+
+.report-header {
+  border-bottom: 2px solid #0f172a;
+  padding-bottom: 16px;
+  margin-bottom: 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.report-title-area h2 {
+  margin: 0;
+  font-size: 24px;
+  color: #0f172a;
+  font-weight: 800;
+}
+
+.report-title-area p {
+  margin: 4px 0 0;
+  color: #64748b;
+  font-size: 14px;
+}
+
+.report-meta-area {
+  text-align: right;
+  font-size: 12px;
+  color: #475569;
+}
+
+.report-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 14px;
+  margin-bottom: 28px;
+}
+
+.report-kpi-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 14px 16px;
+}
+
+.report-kpi-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-weight: 700;
+  color: #64748b;
+  margin-bottom: 6px;
+}
+
+.report-kpi-value {
+  font-size: 22px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.report-kpi-card.highlight {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.report-kpi-card.highlight .report-kpi-value {
+  color: #1d4ed8;
+}
+
+.report-kpi-card.critical-kpi {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.report-kpi-card.critical-kpi .report-kpi-value {
+  color: #b91c1c;
+}
+
+.report-kpi-sub {
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 4px;
+}
+
+.report-subhead {
+  font-size: 16px;
+  font-weight: 700;
+  color: #1e293b;
+  margin: 24px 0 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.report-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  margin-bottom: 24px;
+}
+
+.report-table th {
+  background: #f1f5f9;
+  color: #334155;
+  font-weight: 700;
+  text-align: left;
+  padding: 8px 10px;
+  border: 1px solid #cbd5e1;
+}
+
+.report-table td {
+  padding: 7px 10px;
+  border: 1px solid #e2e8f0;
+  color: #334155;
+}
+
+.report-table tr.crit-row td {
+  background: #fffbfa;
+  font-weight: 600;
+}
+
+.report-badge-crit {
+  color: #dc2626;
+  font-weight: 800;
+}
+
+.report-critical-path-box {
+  background: #fdf2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  padding: 14px 18px;
+  margin-bottom: 24px;
+}
+
+.report-critical-path-nodes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.report-node-pill {
+  background: #dc2626;
+  color: #ffffff;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.report-node-arrow {
+  color: #ef4444;
+  font-weight: bold;
+}
+
+/* Print Optimization */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-size: 11pt !important;
+  }
+
+  header,
+  .method-selection-card,
+  .method1-controls,
+  .method2-builder,
+  .gantt-toolbar,
+  .report-toolbar,
+  .auth-header-widget,
+  .projects-notice,
+  .config-banner,
+  button,
+  .controls,
+  #projectsModal,
+  #importModal,
+  #authModal,
+  #activityModal {
+    display: none !important;
+  }
+
+  .card {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin-bottom: 20px !important;
+    page-break-inside: avoid;
+  }
+
+  .report-sheet {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+
+  .report-table th,
+  .report-table td {
+    border-color: #64748b !important;
+  }
+
+  @page {
+    margin: 1.5cm;
+    size: A4 portrait;
+  }
+}

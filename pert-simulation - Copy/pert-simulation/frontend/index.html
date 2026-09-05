@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PERT Simulation</title>
+<link rel="stylesheet" href="css/main.css">
+<link rel="stylesheet" href="css/gantt.css">
+<link rel="stylesheet" href="css/report.css">
+</head>
+<body>
+<header>
+  <div class="header-inner">
+    <div class="brand-section">
+      <h1>PERT Simulation</h1>
+      <p>PERT network analysis with Beta-distributed project-duration simulation</p>
+    </div>
+    <div class="project-header-actions">
+      <div class="project-title-wrapper">
+        <label for="projectNameInput" class="header-label">Project Name:</label>
+        <input id="projectNameInput" class="project-name-input" type="text" value="Untitled Project" onchange="if(window.projectState)window.projectState.name=this.value">
+      </div>
+      <button class="secondary auth-btn-sm" onclick="pertProjects.saveCurrent()">Save Project</button>
+      <a href="projects.html" class="secondary auth-btn-sm" style="text-decoration:none;display:inline-flex;align-items:center;">My Projects</a>
+      <div id="authHeaderWidget" class="auth-header-widget"></div>
+    </div>
+  </div>
+</header>
+
+<div id="projectsNotice" class="projects-notice" style="display:none"></div>
+
+<div id="supabaseConfigNotice" class="config-banner" style="display:none">
+  <span><strong>Supabase Auth:</strong> Running with demo/placeholder credentials in <code>js/supabase-config.js</code>. You can test in <strong>Guest Mode</strong> or add your Supabase project keys to enable persistent cloud auth.</span>
+  <button class="secondary btn-xs" onclick="pertAuth.continueAsGuest()">Use Guest Mode</button>
+</div>
+
+<div id="workspaceView" class="container">
+<div class="method-selection-row">
+<div class="method-selection-title">Choose Input Method</div>
+<button id="method1Btn" class="method-btn active" onclick="setMethod(1)"><strong>Method 1 — Tabular Input</strong><span>Enter activity, predecessor, a, m and b in a table.</span></button>
+<button id="method2Btn" class="method-btn" onclick="setMethod(2)"><strong>Method 2 — Visual Network Input</strong><span>Add activity cards and connect them with arrows.</span></button>
+</div>
+</div>
+
+<div class="card" id="inputSection">
+<div class="cardhead"><h2 id="inputSectionTitle">1. Activity Input</h2><p>Enter activity relationships and duration estimates.</p></div>
+<div class="content">
+
+<div class="wrap"><table><thead><tr><th>Activity</th><th>Predecessor</th><th>Optimistic (a)</th><th>Most Likely (m)</th><th>Pessimistic (b)</th><th>Remove</th></tr></thead><tbody id="inputBody"></tbody></table></div>
+<div class="controls method1-controls">
+<div class="control"><label>Number of Simulations</label><input id="simulationCount" type="number" min="1" value="1200"></div>
+<div class="control"><label>Required Project Duration</label><input id="requiredDuration" type="number" min="0" value="19"></div>
+<div class="import-btn-group">
+  <button class="secondary" onclick="pertExcel.openImport()">📂 Import CSV / Excel</button>
+  <button class="secondary" onclick="pertExcel.downloadTemplate()">⬇ Download Template</button>
+</div>
+<button class="secondary" onclick="addRow()">+ Add Activity</button><button class="secondary" onclick="loadExample()">Load Sample</button><button class="primary" onclick="runAll()">RUN SIMULATIONS</button><button class="secondary" onclick="runOne()">RUN ONE SIMULATION</button><button class="danger" onclick="clearAll()">Clear</button>
+</div>
+<div id="error" class="error"></div>
+</div></div>
+
+<div class="card" id="networkSection" style="display:none">
+<div class="cardhead"><h2>2. Activity Network</h2><p>Network generated from the tabular predecessor relationships. Drag boxes to improve the layout.</p></div>
+<div class="content">
+<div class="toolbar"><div class="help"><b>Drag & drop:</b> move activity boxes. Use the green input and blue output handles to connect activities. Click an arrow and press <b>Delete</b> or <b>Backspace</b> to remove it. Use ✎ / × on cards to edit or delete activities.</div><div class="buttons"><button class="secondary" onclick="resetLayout()">Reset Layout</button><button id="prev" class="secondary" onclick="prevSim()" disabled>← Previous</button><button id="next" class="secondary" onclick="nextSim()" disabled>Next →</button></div></div>
+<div style="margin-top:12px;font-weight:bold">Current Simulation: <span id="simDisplay">—</span></div>
+</div>
+<div class="diagram"><svg id="diagram" width="1500" height="700"></svg></div>
+</div>
+
+<div class="card" id="visualBuilderSection" style="display:none">
+<div class="cardhead"><h2>1. Activity Network Builder</h2><p>Start with START → END. Add activities, then connect them by dragging from a blue output handle to a green input handle.</p></div>
+<div class="content">
+<div class="builder-toolbar">
+  <div class="help"><b>How it works:</b> Add A–Z activities → drag boxes → connect handles. Select an arrow and press <b>Delete</b> or <b>Backspace</b> to remove it. Use Edit/Delete on activity cards to change or remove an activity.</div>
+  <div class="builder-actions">
+    <button class="secondary" onclick="addBuilderActivity()">+ Add Activity</button>
+    <button class="secondary" onclick="resetBuilder()">Reset Network</button>
+    <button class="secondary" onclick="loadBuilderExample()">Load Sample</button>
+    <div class="control" style="width:150px"><label>Simulations</label><input id="builderSimulations" type="number" min="1" value="1200"></div><div class="control" style="width:150px"><label>Required Duration</label><input id="builderRequired" type="number" min="0" value="19"></div><button class="primary" onclick="runBuilderAll()">RUN PERT ANALYSIS</button>
+  </div>
+</div>
+<div id="builderSimulationBar" class="builder-simulation-bar" style="display:none">
+  <div><b>Current Simulation:</b> <span id="builderSimulationDisplay">1 / 1200</span></div>
+  <div><b>Critical Path:</b> <span id="builderCriticalPath">—</span></div>
+  <div class="buttons">
+    <button id="builderPrev" class="secondary" onclick="builderPrevSimulation()" disabled>← Previous</button>
+    <button id="builderNext" class="secondary" onclick="builderNextSimulation()" disabled>Next →</button>
+  </div>
+</div>
+<div class="builder-canvas" id="builderCanvas"><svg id="builderSvg" width="1500" height="680"></svg></div>
+</div>
+</div>
+<div class="card" id="resultsSection" style="display:none">
+<div class="cardhead"><h2 id="resultsSectionTitle">3. PERT Results</h2><p>Current simulation values. Summary is calculated across all completed simulations.</p></div>
+<div class="content">
+<div class="wrap"><table class="results"><thead><tr><th>Activity</th><th>a</th><th>m</th><th>b</th><th>Alpha</th><th>Beta</th><th>Duration</th><th>Predecessor</th><th>ES</th><th>EF</th><th>LS</th><th>LF</th><th>Critical</th><th>Summary</th></tr></thead><tbody id="resultBody"></tbody></table></div>
+<div id="method1SimControls" class="simulation-nav-row" style="display:none">
+  <button id="method1PrevBtn" class="secondary" onclick="prevSim()" disabled>← Previous Simulation</button>
+  <span>Simulation <b id="method1SimDisplay">—</b></span>
+  <button id="method1NextBtn" class="primary" onclick="nextSim()" disabled>Next Simulation →</button>
+</div>
+<div id="method2ResultSimControls" class="simulation-nav-row" style="display:none">
+  <button id="method2ResultPrev" class="secondary" onclick="builderPrevSimulation()" disabled>← Previous Simulation</button>
+  <span>Simulation <b id="method2ResultSimDisplay">—</b></span>
+  <button id="method2ResultNext" class="primary" onclick="builderNextSimulation()" disabled>Next Simulation →</button>
+</div>
+<div class="stats">
+<div class="stat"><div class="label">Completed Simulations</div><div id="completed" class="value">0</div></div>
+<div class="stat"><div class="label">Current Project Duration</div><div id="currentDuration" class="value">—</div></div>
+<div class="stat"><div class="label">Average Project Duration</div><div id="average" class="value">—</div></div>
+<div class="stat"><div class="label">Maximum Duration</div><div id="maximum" class="value">—</div></div>
+<div class="stat"><div class="label">Minimum Duration</div><div id="minimum" class="value">—</div></div>
+<div class="stat"><div class="label">Required Duration</div><div id="requiredDisplay" class="value editable-stat" title="Click to edit">19</div></div>
+<div class="stat"><div class="label">Probability of Meeting Requirement</div><div id="probability" class="value editable-stat" title="Click to edit">—</div></div>
+<div class="stat path"><div class="label">Current Critical Path</div><div id="criticalPath" class="value">—</div></div>
+</div>
+</div></div>
+
+<div class="card" id="chartSection" style="display:none">
+<div class="cardhead"><h2 id="chartSectionTitle">4. Project Duration Distribution</h2><p>Green = before most-likely interval, blue = interval containing most-likely duration, red = after it.</p></div>
+<div class="content">
+<div class="refs">
+<div class="ref green"><b>Optimistic Project Duration</b><strong id="refA">—</strong><small>Complete network using all Optimistic (a) durations</small></div>
+<div class="ref blue"><b>Most Likely Project Duration</b><strong id="refM">—</strong><small>Complete network using all Most Likely (m) durations</small></div>
+<div class="ref red"><b>Pessimistic Project Duration</b><strong id="refB">—</strong><small>Complete network using all Pessimistic (b) durations</small></div>
+</div>
+<div class="chartbox">
+<div class="charttitle"><div><h3>Simulated Project Duration</h3><p>Number of simulations falling in each duration range</p></div><div class="total">Simulations: <b id="chartCount">0</b></div></div>
+<div id="chart" class="chart"><div class="empty"><strong>No simulations yet</strong>Click <b>RUN ONE SIMULATION</b> to generate results.</div></div>
+</div>
+<div class="legend"><span><i class="dot dg"></i>Before Most Likely</span><span><i class="dot db"></i>Most Likely Interval</span><span><i class="dot dr"></i>After Most Likely</span></div>
+</div></div>
+
+<div class="card gantt-section" id="ganttSection">
+<div class="cardhead"><div><h2>3. Project Gantt Chart Timeline</h2><p>Interactive schedule visualizing Early Start to Early Finish bars, float/slack extensions, and critical path.</p></div></div>
+<div class="content">
+  <div class="gantt-toolbar">
+    <div class="gantt-controls-group">
+      <div class="gantt-control-item">
+        <label for="ganttStartDate">Start Date:</label>
+        <input type="date" id="ganttStartDate" onchange="pertGantt.setStartDate(this.value)">
+      </div>
+      <div class="gantt-control-item">
+        <label for="ganttCalendarType">Calendar Mode:</label>
+        <select id="ganttCalendarType" onchange="pertGantt.setCalendarType(this.value)">
+          <option value="calendar">Calendar Days (7-day week)</option>
+          <option value="working">Working Days (Mon–Fri 5-day week)</option>
+        </select>
+      </div>
+      <div class="gantt-control-item">
+        <label for="ganttFilter">Show:</label>
+        <select id="ganttFilter" onchange="pertGantt.setFilter(this.value)">
+          <option value="all">All Activities</option>
+          <option value="critical">Critical Path Only</option>
+        </select>
+      </div>
+    </div>
+    <div class="gantt-controls-group">
+      <span style="font-size:12px;font-weight:700;color:#64748b;">Zoom:</span>
+      <div class="gantt-btn-group">
+        <button class="gantt-zoom-btn active" data-zoom="days" onclick="pertGantt.setZoom('days')">Days</button>
+        <button class="gantt-zoom-btn" data-zoom="weeks" onclick="pertGantt.setZoom('weeks')">Weeks</button>
+        <button class="gantt-zoom-btn" data-zoom="months" onclick="pertGantt.setZoom('months')">Months</button>
+      </div>
+    </div>
+  </div>
+  <div id="ganttChartContainer"></div>
+</div>
+</div>
+
+<div class="card report-section" id="reportSection">
+<div class="cardhead">
+  <div>
+    <h2>4. Executive Meeting & Risk Report</h2>
+    <p>Comprehensive executive summary with key metrics, critical path, float analysis, and Monte Carlo confidence intervals.</p>
+  </div>
+  <div class="report-toolbar" style="margin-bottom:0;padding:6px 12px;background:none;border:none;">
+    <div class="report-btn-group">
+      <button class="secondary btn-sm" onclick="pertReports.print()">🖨️ Print Report</button>
+      <button class="secondary btn-sm" onclick="pertReports.exportPdf()">📄 Export PDF</button>
+      <button class="primary btn-sm" onclick="pertReports.exportExcel()">📊 Export Excel (.xlsx)</button>
+    </div>
+  </div>
+</div>
+<div class="content">
+  <div id="reportSheetContainer"></div>
+</div>
+</div>
+</div>
+
+<!-- DEDICATED DASHBOARD VIEW -->
+<div id="dashboardView" class="container dashboard-container" style="display:none">
+  <div class="dashboard-header-bar">
+    <div>
+      <button class="secondary btn-sm" onclick="pertDashboard.hide()">← Back to Workspace</button>
+      <h2 class="dash-title">Projects Dashboard</h2>
+      <p class="dash-subtitle">Manage, open, clone, rename, or delete your PERT simulation analyses.</p>
+    </div>
+    <div class="dash-header-actions">
+      <button class="primary" onclick="pertDashboard.createNew()">+ Create New Project</button>
+    </div>
+  </div>
+
+  <div class="dashboard-stats-banner">
+    <div class="dash-stat-box">
+      <div class="dash-stat-label">Total Saved Projects</div>
+      <div id="dashTotalProjects" class="dash-stat-value">0</div>
+    </div>
+    <div class="dash-stat-box">
+      <div class="dash-stat-label">Account User</div>
+      <div id="dashUserEmail" class="dash-stat-value email-stat">—</div>
+    </div>
+  </div>
+
+  <div class="dashboard-toolbar">
+    <div class="dash-search-box">
+      <input type="text" id="dashboardSearch" placeholder="🔍 Search projects by name or description..." oninput="pertDashboard.filter(this.value)">
+    </div>
+  </div>
+
+  <div id="dashboardGrid" class="dashboard-grid"></div>
+</div>
+
+
+
+<div id="activityModal" class="builder-modal-backdrop" onclick="if(event.target===this)closeActivityModal()">
+  <div class="builder-modal">
+    <h3>Add Activity <span id="nextActivityName">A</span></h3>
+    <p>Activity names are assigned automatically in A–Z order.</p>
+    <div class="builder-modal-grid">
+      <div><label>Optimistic (a)</label><input id="ba" type="number" min="0" step="any" placeholder="1"></div>
+      <div><label>Most Likely (m)</label><input id="bm" type="number" min="0" step="any" placeholder="2"></div>
+      <div><label>Pessimistic (b)</label><input id="bb" type="number" min="0" step="any" placeholder="3"></div>
+    </div>
+    <div id="modalError" class="error"></div>
+    <div class="builder-modal-actions"><button class="secondary" onclick="closeActivityModal()">Cancel</button><button class="primary" onclick="confirmBuilderActivity()">Add Activity</button></div>
+  </div>
+</div>
+
+<!-- AUTH MODAL -->
+<div id="authModal" class="builder-modal-backdrop" onclick="if(event.target===this)pertAuth.closeModal()">
+  <div class="builder-modal auth-modal-card">
+    <div class="auth-modal-header">
+      <div class="auth-tabs">
+        <button id="authTabLogin" class="auth-tab active" onclick="pertAuth.switchTab('login')">Sign In</button>
+        <button id="authTabSignup" class="auth-tab" onclick="pertAuth.switchTab('signup')">Sign Up</button>
+        <button id="authTabReset" class="auth-tab" onclick="pertAuth.switchTab('reset')">Reset Password</button>
+      </div>
+      <button class="auth-modal-close" onclick="pertAuth.closeModal()" title="Close">&times;</button>
+    </div>
+
+    <div id="authMessage" class="auth-msg-error" style="display:none"></div>
+
+    <!-- Sign In Form -->
+    <form id="authLoginForm" onsubmit="pertAuth.handleLoginSubmit(event)">
+      <div class="auth-field">
+        <label>Email Address</label>
+        <input id="loginEmail" type="email" placeholder="name@company.com" required autocomplete="email">
+      </div>
+      <div class="auth-field">
+        <label>Password</label>
+        <input id="loginPassword" type="password" placeholder="••••••••" required autocomplete="current-password">
+      </div>
+      <div class="auth-actions">
+        <button type="button" class="secondary" onclick="pertAuth.continueAsGuest()">Continue as Guest</button>
+        <button type="submit" id="loginSubmitBtn" class="primary">Sign In</button>
+      </div>
+    </form>
+
+    <!-- Sign Up Form -->
+    <form id="authSignupForm" style="display:none" onsubmit="pertAuth.handleSignupSubmit(event)">
+      <div class="auth-field">
+        <label>Email Address</label>
+        <input id="signupEmail" type="email" placeholder="name@company.com" required autocomplete="email">
+      </div>
+      <div class="auth-field">
+        <label>Password</label>
+        <input id="signupPassword" type="password" placeholder="Min. 6 characters" required autocomplete="new-password">
+      </div>
+      <div class="auth-field">
+        <label>Confirm Password</label>
+        <input id="signupConfirmPassword" type="password" placeholder="Re-enter password" required autocomplete="new-password">
+      </div>
+      <div class="auth-actions">
+        <button type="button" class="secondary" onclick="pertAuth.switchTab('login')">Already have an account?</button>
+        <button type="submit" id="signupSubmitBtn" class="primary">Create Account</button>
+      </div>
+    </form>
+
+    <!-- Reset Password Form -->
+    <form id="authResetForm" style="display:none" onsubmit="pertAuth.handleResetSubmit(event)">
+      <p class="auth-note">Enter your email address and we will send you a password reset link.</p>
+      <div class="auth-field">
+        <label>Email Address</label>
+        <input id="resetEmail" type="email" placeholder="name@company.com" required autocomplete="email">
+      </div>
+      <div class="auth-actions">
+        <button type="button" class="secondary" onclick="pertAuth.switchTab('login')">Back to Sign In</button>
+        <button type="submit" id="resetSubmitBtn" class="primary">Send Reset Link</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- MY PROJECTS MODAL -->
+<div id="projectsModal" class="builder-modal-backdrop" onclick="if(event.target===this)pertProjects.closeModal()">
+  <div class="builder-modal projects-modal-card">
+    <div class="projects-modal-header">
+      <h3>My Saved Projects</h3>
+      <div class="modal-header-actions">
+        <button class="secondary btn-xs" onclick="pertProjects.create()">+ New Project</button>
+        <button class="auth-modal-close" onclick="pertProjects.closeModal()" title="Close">&times;</button>
+      </div>
+    </div>
+    <div id="projectsListContainer" class="projects-list"></div>
+  </div>
+</div>
+
+<!-- IMPORT MODAL -->
+<div id="importModal" class="builder-modal-backdrop" onclick="if(event.target===this)pertExcel.closeImport()">
+  <div class="builder-modal import-modal-card">
+    <div class="import-modal-header">
+      <h3>📂 Import Activities from CSV / Excel</h3>
+      <button class="auth-modal-close" onclick="pertExcel.closeImport()" title="Close">&times;</button>
+    </div>
+
+    <div id="importDropzone" class="import-dropzone">
+      <div class="dropzone-icon">📄</div>
+      <div class="dropzone-text"><strong>Drop your file here</strong> or click to browse</div>
+      <div class="dropzone-hint">Supports .xlsx, .xls, .csv — <button class="link-btn" onclick="event.stopPropagation();pertExcel.downloadTemplate()">download template</button></div>
+      <input type="file" id="importFileInput" accept=".xlsx,.xls,.csv" style="display:none">
+    </div>
+
+    <div id="importStatus" class="import-status">Drop a CSV or Excel file above, or click to browse.</div>
+
+    <div id="importPreviewSection" style="display:none">
+      <div class="import-section-title">Validation Checklist</div>
+      <ul id="importChecklist" class="import-checklist"></ul>
+      <div id="importErrors"></div>
+
+      <div class="import-section-title">Preview <span class="preview-note">(first 20 rows)</span></div>
+      <div class="import-table-wrap">
+        <table class="import-preview-table">
+          <thead><tr><th>Activity</th><th>Description</th><th>a</th><th>m</th><th>b</th><th>Predecessors</th></tr></thead>
+          <tbody id="importPreviewBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="import-modal-actions">
+      <button class="secondary" onclick="pertExcel.closeImport()">Cancel</button>
+      <button id="importCommitBtn" class="primary" onclick="pertExcel.commitImport()" disabled>Import Activities</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script src="js/supabase-config.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/state.js"></script>
+<script src="js/projects.js"></script>
+<script src="js/dashboard.js"></script>
+<script src="js/excel.js"></script>
+<script src="js/pert.js"></script>
+<script src="js/method1.js"></script>
+<script src="js/simulation.js"></script>
+<script src="js/method2.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/network.js"></script>
+<script src="js/gantt.js"></script>
+<script src="js/reports.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

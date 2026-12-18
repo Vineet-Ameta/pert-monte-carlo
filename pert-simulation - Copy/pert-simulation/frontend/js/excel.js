@@ -18,7 +18,10 @@ const COL_ALIASES = {
   b:        ["b", "pessimistic", "pessimistic (b)", "pess", "max", "maximum", "p", "tp"],
   predecessors: ["predecessor", "predecessors", "pred", "preds", "dependencies",
                  "depends on", "dependency", "previous", "after", "requires"],
-  description:  ["description", "desc", "details", "notes", "task description", "comment"]
+  description:  ["description", "desc", "details", "notes", "task description", "comment"],
+  cost_a:       ["cost a", "cost_a", "cost opt", "cost optimistic", "optimistic cost", "cost (a)", "a_cost", "cost a (opt)", "cost a (optimistic)"],
+  cost_m:       ["cost m", "cost_m", "cost ml", "cost most likely", "most likely cost", "cost (m)", "m_cost", "cost m (most likely)"],
+  cost_b:       ["cost b", "cost_b", "cost pess", "cost pessimistic", "pessimistic cost", "cost (b)", "b_cost", "cost b (pess)", "cost b (pessimistic)"]
 };
 
 function detectColumn(headers) {
@@ -71,21 +74,26 @@ function validateActivities(acts) {
   checks.push({ label: "All rows have an Activity name", pass: missingFields.length === 0 });
   missingFields.forEach(a => errors.push({ row: a._row, msg: "Missing activity name" }));
 
-  // Check 3: Unique activity names
+  // Check 3: Unique activity names (O(N) with Set)
   const names = acts.map(a => String(a.id || "").trim().toUpperCase());
-  const dupes = names.filter((n, i) => names.indexOf(n) !== i);
-  checks.push({ label: "All activity names are unique", pass: dupes.length === 0 });
-  if (dupes.length > 0) errors.push({ row: "—", msg: `Duplicate activities: ${[...new Set(dupes)].join(", ")}` });
+  const seenNames = new Set();
+  const dupes = new Set();
+  names.forEach(n => {
+    if (seenNames.has(n)) dupes.add(n);
+    else seenNames.add(n);
+  });
+  checks.push({ label: "All activity names are unique", pass: dupes.size === 0 });
+  if (dupes.size > 0) errors.push({ row: "—", msg: `Duplicate activities: ${[...dupes].slice(0, 10).join(", ")}${dupes.size > 10 ? ` (+${dupes.size - 10} more)` : ""}` });
 
   // Check 4: Numeric a, m, b
   const nonNumeric = acts.filter(a => isNaN(Number(a.a)) || isNaN(Number(a.m)) || isNaN(Number(a.b)));
   checks.push({ label: "All a, m, b values are numeric", pass: nonNumeric.length === 0 });
-  nonNumeric.forEach(a => errors.push({ row: a._row, msg: `Non-numeric duration: a=${a.a}, m=${a.m}, b=${a.b}` }));
+  nonNumeric.slice(0, 20).forEach(a => errors.push({ row: a._row, msg: `Non-numeric duration: a=${a.a}, m=${a.m}, b=${a.b}` }));
 
   // Check 5: a >= 0
   const negA = acts.filter(a => !isNaN(Number(a.a)) && Number(a.a) < 0);
   checks.push({ label: "All optimistic (a) values are ≥ 0", pass: negA.length === 0 });
-  negA.forEach(a => errors.push({ row: a._row, msg: `Negative optimistic value: a=${a.a}` }));
+  negA.slice(0, 20).forEach(a => errors.push({ row: a._row, msg: `Negative optimistic value: a=${a.a}` }));
 
   // Check 6: a ≤ m ≤ b
   const orderFail = acts.filter(a => {
@@ -93,10 +101,10 @@ function validateActivities(acts) {
     return !isNaN(av) && !isNaN(mv) && !isNaN(bv) && !(av <= mv && mv <= bv);
   });
   checks.push({ label: "Duration order: a ≤ m ≤ b for all rows", pass: orderFail.length === 0 });
-  orderFail.forEach(a => errors.push({ row: a._row, msg: `Invalid order: a=${a.a}, m=${a.m}, b=${a.b} (need a ≤ m ≤ b)` }));
+  orderFail.slice(0, 20).forEach(a => errors.push({ row: a._row, msg: `Invalid order: a=${a.a}, m=${a.m}, b=${a.b} (need a ≤ m ≤ b)` }));
 
   // Check 7: Predecessors exist
-  const nameSet = new Set(names);
+  const nameSet = seenNames;
   let badPreds = [];
   acts.forEach(a => {
     (a.predecessors || []).forEach(p => {
@@ -106,31 +114,52 @@ function validateActivities(acts) {
     });
   });
   checks.push({ label: "All predecessors refer to existing activities", pass: badPreds.length === 0 });
-  badPreds.forEach(bp => errors.push({ row: bp.row, msg: `Predecessor "${bp.pred}" not found` }));
+  badPreds.slice(0, 20).forEach(bp => errors.push({ row: bp.row, msg: `Predecessor "${bp.pred}" not found` }));
 
   // Check 8: No self-references
   const selfRef = acts.filter(a => (a.predecessors || []).some(p => p.trim().toUpperCase() === String(a.id).trim().toUpperCase()));
   checks.push({ label: "No self-referencing predecessors", pass: selfRef.length === 0 });
-  selfRef.forEach(a => errors.push({ row: a._row, msg: `Activity "${a.id}" references itself` }));
+  selfRef.slice(0, 20).forEach(a => errors.push({ row: a._row, msg: `Activity "${a.id}" references itself` }));
 
-  // Check 9: No cycles (topological sort)
+  // Check 9: No cycles via iterative Kahn's algorithm (O(V+E), zero recursion / zero stack overflow)
   let hasCycle = false;
   try {
-    const idNorm = acts.map(a => String(a.id).trim().toUpperCase());
-    const idxMap = {};
-    idNorm.forEach((n, i) => idxMap[n] = i);
-    const visited = new Array(acts.length).fill(0);
-    function dfs(i) {
-      if (visited[i] === 1) { hasCycle = true; return; }
-      if (visited[i] === 2) return;
-      visited[i] = 1;
-      (acts[i].predecessors || []).forEach(p => {
-        const pi = idxMap[p.trim().toUpperCase()];
-        if (pi !== undefined) dfs(pi);
-      });
-      visited[i] = 2;
+    const idNorm = names;
+    const idxMap = new Map();
+    idNorm.forEach((n, i) => idxMap.set(n, i));
+    const inDegree = new Int32Array(acts.length);
+    const adj = Array.from({ length: acts.length }, () => []);
+
+    for (let i = 0; i < acts.length; i++) {
+      const preds = acts[i].predecessors || [];
+      for (let j = 0; j < preds.length; j++) {
+        const pi = idxMap.get(preds[j].trim().toUpperCase());
+        if (pi !== undefined) {
+          adj[pi].push(i);
+          inDegree[i]++;
+        }
+      }
     }
-    acts.forEach((_, i) => { if (visited[i] === 0) dfs(i); });
+
+    const queue = [];
+    for (let i = 0; i < acts.length; i++) {
+      if (inDegree[i] === 0) queue.push(i);
+    }
+
+    let visitedCount = 0;
+    let head = 0;
+    while (head < queue.length) {
+      const curr = queue[head++];
+      visitedCount++;
+      const neighbors = adj[curr];
+      for (let k = 0; k < neighbors.length; k++) {
+        const nextId = neighbors[k];
+        if (--inDegree[nextId] === 0) {
+          queue.push(nextId);
+        }
+      }
+    }
+    hasCycle = visitedCount !== acts.length;
   } catch (_) { hasCycle = true; }
   checks.push({ label: "No circular dependencies detected", pass: !hasCycle });
   if (hasCycle) errors.push({ row: "—", msg: "Circular dependency found in predecessor chain" });
@@ -166,7 +195,10 @@ function buildActivities(rows) {
       a: colMap.a >= 0 ? row[colMap.a] : "",
       m: colMap.m >= 0 ? row[colMap.m] : "",
       b: colMap.b >= 0 ? row[colMap.b] : "",
-      predecessors
+      predecessors,
+      cost_a: (colMap.cost_a >= 0 && row[colMap.cost_a] !== "" && row[colMap.cost_a] !== undefined) ? Number(row[colMap.cost_a]) : null,
+      cost_m: (colMap.cost_m >= 0 && row[colMap.cost_m] !== "" && row[colMap.cost_m] !== undefined) ? Number(row[colMap.cost_m]) : null,
+      cost_b: (colMap.cost_b >= 0 && row[colMap.cost_b] !== "" && row[colMap.cost_b] !== undefined) ? Number(row[colMap.cost_b]) : null
     });
   }
   return acts;
@@ -180,22 +212,22 @@ function downloadExcelTemplate() {
   }
 
   const templateData = [
-    ["Activity", "Description", "Optimistic (a)", "Most Likely (m)", "Pessimistic (b)", "Predecessors"],
-    ["A", "Site Preparation",   2, 4, 6,  ""],
-    ["B", "Foundation Work",    3, 5, 9,  "A"],
-    ["C", "Structural Framing", 4, 7, 12, "B"],
-    ["D", "Roofing",            2, 4, 8,  "C"],
-    ["E", "Electrical",         3, 5, 7,  "C"],
-    ["F", "Plumbing",           2, 4, 6,  "C"],
-    ["G", "Interior Finishing", 5, 8, 13, "D,E,F"],
-    ["H", "Inspection",         1, 2, 3,  "G"]
+    ["Activity", "Description", "Optimistic (a)", "Most Likely (m)", "Pessimistic (b)", "Predecessors", "Cost A (Opt)", "Cost M (Most Likely)", "Cost B (Pess)"],
+    ["A", "Site Preparation",   2, 4, 6,  "",         1000, 2000, 3500],
+    ["B", "Foundation Work",    3, 5, 9,  "A",        3000, 5000, 8000],
+    ["C", "Structural Framing", 4, 7, 12, "B",        6000, 10000, 15000],
+    ["D", "Roofing",            2, 4, 8,  "C",        2500, 4000, 7000],
+    ["E", "Electrical",         3, 5, 7,  "C",        4000, 6000, 9000],
+    ["F", "Plumbing",           2, 4, 6,  "C",        3500, 5000, 7500],
+    ["G", "Interior Finishing", 5, 8, 13, "D,E,F",    8000, 12000, 18000],
+    ["H", "Inspection",         1, 2, 3,  "G",        1000, 1500, 2500]
   ];
 
   const ws = XLSX.utils.aoa_to_sheet(templateData);
 
   // Style header row width
   ws["!cols"] = [
-    { wch: 12 }, { wch: 22 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 18 }
+    { wch: 12 }, { wch: 22 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 18 }, { wch: 16 }, { wch: 20 }, { wch: 16 }
   ];
 
   const wb = XLSX.utils.book_new();
@@ -278,22 +310,26 @@ function escImp(str) {
 }
 
 function commitImport() {
-  if (!_parsedActs || _parsedActs.length === 0) return;
+  const actsToCommit = _parsedActs || (typeof window !== "undefined" && window._parsedActs);
+  if (!actsToCommit || actsToCommit.length === 0) return;
 
-  const { valid } = validateActivities(_parsedActs);
+  const { valid } = validateActivities(actsToCommit);
   if (!valid) {
     alert("Please fix validation errors before importing.");
     return;
   }
 
   // Convert to projectState format
-  const activities = _parsedActs.map(a => ({
+  const activities = actsToCommit.map(a => ({
     id: String(a.id).trim(),
     description: a.description || "",
     a: Number(a.a),
     m: Number(a.m),
     b: Number(a.b),
-    predecessors: (a.predecessors || []).map(p => p.trim())
+    predecessors: (a.predecessors || []).map(p => p.trim()),
+    a_cost: a.cost_a !== null && a.cost_a !== undefined ? Number(a.cost_a) : 0,
+    m_cost: a.cost_m !== null && a.cost_m !== undefined ? Number(a.cost_m) : 0,
+    b_cost: a.cost_b !== null && a.cost_b !== undefined ? Number(a.cost_b) : 0
   }));
 
   // Load into state
@@ -314,8 +350,10 @@ function commitImport() {
   if (typeof renderTable === "function") renderTable();
   if (typeof runAll === "function") runAll();
 
-  closeImportModal();
-  showProjectsNotice(`Imported ${activities.length} activities successfully!`, "success");
+  if (typeof closeImportModal === "function") closeImportModal();
+  if (typeof showProjectsNotice === "function") {
+    showProjectsNotice(`Imported ${activities.length} activities successfully!`, "success");
+  }
 }
 
 // ---- Modal open/close ----

@@ -13,13 +13,56 @@ function addRow(id="",pred="",a="",m="",b=""){
  <td><button class="danger" onclick="this.closest('tr').remove()">×</button></td>`;
  document.getElementById("inputBody").appendChild(tr);
 }
+function batchAddRows(items){
+ const inputBody=document.getElementById("inputBody");
+ if(!inputBody||!Array.isArray(items))return;
+ const html=items.map(x=>{
+  const id=x.id||x.activity_name||x.act||"";
+  const pred=Array.isArray(x.predecessors)?x.predecessors.join(","):(x.pred||x.predecessors||"");
+  return`<tr>
+   <td><input class="act" value="${esc(id)}" placeholder="A"></td>
+   <td><input class="pred" value="${esc(pred)}" placeholder="A,B"></td>
+   <td><input class="a" type="number" value="${x.a}" placeholder="1"></td>
+   <td><input class="m" type="number" value="${x.m}" placeholder="2"></td>
+   <td><input class="b" type="number" value="${x.b}" placeholder="3"></td>
+   <td><button class="danger" onclick="this.closest('tr').remove()">×</button></td>
+  </tr>`;
+ }).join("");
+ inputBody.innerHTML=html;
+}
 function read(){
- return [...document.querySelectorAll("#inputBody tr")].map(r=>{
-  const id=r.querySelector(".act").value.trim();if(!id)return null;
-  const p=r.querySelector(".pred").value.trim();
-  return {id,predecessors:p?p.split(",").map(x=>x.trim()).filter(Boolean):[],
-          a:+r.querySelector(".a").value,m:+r.querySelector(".m").value,b:+r.querySelector(".b").value};
- }).filter(Boolean);
+ const trs=document.querySelectorAll("#inputBody tr");
+ const len=trs.length;
+ const result=[];
+ for(let i=0;i<len;i++){
+  const r=trs[i];
+  let actEl,predEl,aEl,mEl,bEl;
+  if(r.getElementsByTagName){
+   const inputs=r.getElementsByTagName("input");
+   if(inputs.length>=5){
+    actEl=inputs[0];predEl=inputs[1];aEl=inputs[2];mEl=inputs[3];bEl=inputs[4];
+   }
+  }
+  if(!actEl&&r.querySelector){
+   actEl=r.querySelector(".act");
+   predEl=r.querySelector(".pred");
+   aEl=r.querySelector(".a");
+   mEl=r.querySelector(".m");
+   bEl=r.querySelector(".b");
+  }
+  if(!actEl)continue;
+  const id=actEl.value.trim();
+  if(!id)continue;
+  const p=predEl?predEl.value.trim():"";
+  result.push({
+   id,
+   predecessors:p?p.split(",").map(x=>x.trim()).filter(Boolean):[],
+   a:+(aEl?aEl.value:0),
+   m:+(mEl?mEl.value:0),
+   b:+(bEl?bEl.value:0)
+  });
+ }
+ return result;
 }
 function validate(d){
  if(!d.length)return"Enter at least one activity.";
@@ -91,10 +134,10 @@ function m1InitPositions(){
    Object.keys(L.p).forEach(id=>positions[id]={...L.p[id]});
  }else{
    const ids=activities.map(a=>a.id);
-   positions={START:{x:95,y:350},END:{x:1410,y:350}};
+   positions={START:{x:120,y:550},END:{x:2600,y:550}};
    ids.forEach((id,i)=>{
      const col=Math.floor(i/2),row=i%2;
-     positions[id]={x:300+col*235,y:235+row*230};
+     positions[id]={x:360+col*280,y:350+row*280};
    });
  }
 }
@@ -104,7 +147,8 @@ function m1RenderVisualNetwork(){
  if(!svg)return;
  m1EnsureEditorState();
  svg.innerHTML="";
- svg.setAttribute("width",1500);svg.setAttribute("height",700);
+ svg.setAttribute("width",3200);svg.setAttribute("height",1300);
+ if(window.pertZoom&&typeof window.pertZoom.apply==="function") window.pertZoom.apply();
 
  const defs=document.createElementNS("http://www.w3.org/2000/svg","defs");
  const marker=document.createElementNS("http://www.w3.org/2000/svg","marker");

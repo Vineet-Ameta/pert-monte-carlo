@@ -27,12 +27,13 @@ function autoLayout(s){
  order.forEach(id=>{const n=s.nodes[id];level[id]=n.predecessors.length?Math.max(...n.predecessors.map(p=>level[p]))+1:1});
  const groups={};activities.forEach(a=>(groups[level[a.id]]??=[]).push(a.id));
  const maxLevel=Math.max(...Object.values(level)),rows=Math.max(...Object.values(groups).map(x=>x.length),1);
- const height=Math.max(650,rows*(NH+YG)+180),width=SIDE*2+(maxLevel+1)*XG,p={};
- p.START={x:55,y:height/2};
+ const xStep=Math.max(XG,320);
+ const height=Math.max(1200,rows*(NH+YG)+300),width=Math.max(3200,SIDE*2+(maxLevel+1)*xStep),p={};
+ p.START={x:120,y:height/2};
  for(let l=1;l<=maxLevel;l++){const ids=groups[l]||[],total=ids.length*NH+Math.max(0,ids.length-1)*YG,first=(height-total)/2;
-  ids.forEach((id,i)=>p[id]={x:SIDE+l*XG,y:first+i*(NH+YG)+NH/2});
+  ids.forEach((id,i)=>p[id]={x:SIDE+l*xStep,y:first+i*(NH+YG)+NH/2});
  }
- p.END={x:SIDE+(maxLevel+1)*XG,y:height/2};
+ p.END={x:Math.max(2600,SIDE+(maxLevel+1)*xStep),y:height/2};
  Object.keys(p).forEach(id=>{if(!positions[id])positions[id]={...p[id]};else p[id]={...positions[id]}});
  return{p,width,height};
 }
@@ -111,4 +112,78 @@ document.addEventListener("keydown",e=>{
     e.preventDefault();deleteSelectedEdge();
   }
 });
+
+/* =========================================================
+   DIAGRAM ZOOM CONTROLLER (User Improvement 2)
+   Provides Zoom In, Zoom Out, 100% Reset, Fit to View,
+   and Ctrl + Wheel smooth zooming on the SVG canvas.
+   ========================================================= */
+(function() {
+  function makeZoom(svgId, badgeId, defaultW, defaultH) {
+    let scale = 1.0;
+    const minScale = 0.2;
+    const maxScale = 3.0;
+
+    function apply() {
+      const svg = document.getElementById(svgId);
+      if (!svg) return;
+      const badge = document.getElementById(badgeId);
+      if (badge) badge.textContent = `${Math.round(scale * 100)}%`;
+
+      const w = Math.round(defaultW / scale);
+      const h = Math.round(defaultH / scale);
+      svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    }
+
+    function zoomIn() {
+      scale = Math.min(maxScale, Math.round((scale + 0.15) * 100) / 100);
+      apply();
+    }
+
+    function zoomOut() {
+      scale = Math.max(minScale, Math.round((scale - 0.15) * 100) / 100);
+      apply();
+    }
+
+    function resetZoom() {
+      scale = 1.0;
+      apply();
+    }
+
+    function fitToView() {
+      const svg = document.getElementById(svgId);
+      if (!svg || !svg.parentElement) return;
+      const containerW = svg.parentElement.clientWidth || 1000;
+      const target = Math.max(minScale, Math.min(1.5, containerW / defaultW));
+      scale = Math.round(target * 100) / 100;
+      apply();
+    }
+
+    function initEvents() {
+      const svg = document.getElementById(svgId);
+      if (!svg || !svg.parentElement) return;
+      apply();
+
+      svg.parentElement.addEventListener("wheel", (e) => {
+        if (e.ctrlKey || e.metaKey) {
+          e.preventDefault();
+          if (e.deltaY < 0) zoomIn();
+          else zoomOut();
+        }
+      }, { passive: false });
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", initEvents);
+    } else {
+      setTimeout(initEvents, 50);
+    }
+
+    return { zoomIn, zoomOut, resetZoom, fitToView, apply, getScale: () => scale };
+  }
+
+  window.pertZoom = makeZoom("diagram", "diagramZoomBadge", 3200, 1300);
+  window.pertBuilderZoom = makeZoom("builderSvg", "builderZoomBadge", 3200, 1300);
+})();
+
 

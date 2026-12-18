@@ -85,8 +85,10 @@ async function signIn(email, password) {
 async function signOut() {
   const client = initSupabaseClient();
   if (client) {
-    const { error } = await client.auth.signOut();
-    if (error) console.warn("Supabase signOut error:", error);
+    try {
+      const { error } = await client.auth.signOut();
+      if (error) console.warn("Supabase signOut error:", error);
+    } catch (_) {}
   }
 
   currentUser = null;
@@ -96,7 +98,6 @@ async function signOut() {
     projectState.userId = null;
   }
   updateAuthUI();
-  openAuthModal("login");
 }
 
 async function resetPassword(email) {
@@ -323,6 +324,16 @@ async function initAuth() {
         if (typeof projectState !== "undefined") {
           projectState.userId = currentUser.id;
         }
+      } else if (localStorage.getItem("pert_guest_mode") === "true") {
+        isGuest = true;
+        currentUser = {
+          id: "guest-user",
+          email: "guest@local.demo",
+          isGuest: true
+        };
+        if (typeof projectState !== "undefined") {
+          projectState.userId = currentUser.id;
+        }
       }
 
       client.auth.onAuthStateChange((_event, session) => {
@@ -333,15 +344,38 @@ async function initAuth() {
             projectState.userId = currentUser.id;
           }
         } else if (!isGuest) {
-          currentUser = null;
-          if (typeof projectState !== "undefined") {
-            projectState.userId = null;
+          if (localStorage.getItem("pert_guest_mode") === "true") {
+            isGuest = true;
+            currentUser = {
+              id: "guest-user",
+              email: "guest@local.demo",
+              isGuest: true
+            };
+            if (typeof projectState !== "undefined") {
+              projectState.userId = currentUser.id;
+            }
+          } else {
+            currentUser = null;
+            if (typeof projectState !== "undefined") {
+              projectState.userId = null;
+            }
           }
         }
         updateAuthUI();
       });
     } catch (e) {
-      console.warn("Session check error:", e);
+      console.warn("Session check error (offline or unreachable):", e.message || e);
+      if (localStorage.getItem("pert_guest_mode") === "true") {
+        isGuest = true;
+        currentUser = {
+          id: "guest-user",
+          email: "guest@local.demo",
+          isGuest: true
+        };
+        if (typeof projectState !== "undefined") {
+          projectState.userId = currentUser.id;
+        }
+      }
     }
   } else {
     // Check if guest mode was previously stored

@@ -17,8 +17,8 @@ let builderEdges=[
   {from:"B",to:"END"},{from:"C",to:"END"}
 ];
 let builderPositions={
-  START:{x:110,y:340},A:{x:400,y:245},D:{x:400,y:435},
-  B:{x:850,y:245},C:{x:850,y:435},END:{x:1390,y:340}
+  START:{x:120,y:550},A:{x:500,y:380},D:{x:500,y:720},
+  B:{x:1100,y:380},C:{x:1100,y:720},END:{x:2500,y:550}
 };
 let builderSelectedEdge=null;
 let builderConnecting=null;
@@ -308,7 +308,8 @@ function builderToActivities(){
   return builderActivities.map(a=>({id:a.id,predecessors:preds[a.id]||[],a:a.a,m:a.m,b:a.b}));
 }
 function renderBuilder(){
-  const svg=document.getElementById("builderSvg");svg.innerHTML="";svg.setAttribute("width",Math.max(1500,120+Math.max(0,builderActivities.length-1)*70));svg.setAttribute("height",680);
+  const svg=document.getElementById("builderSvg");svg.innerHTML="";svg.setAttribute("width",Math.max(3000,500+builderActivities.length*150));svg.setAttribute("height",1200);
+  if(window.pertBuilderZoom&&typeof window.pertBuilderZoom.apply==="function") window.pertBuilderZoom.apply();
   const defs=document.createElementNS("http://www.w3.org/2000/svg","defs"),marker=document.createElementNS("http://www.w3.org/2000/svg","marker");marker.id="builderArrow";marker.setAttribute("markerWidth",10);marker.setAttribute("markerHeight",10);marker.setAttribute("refX",9);marker.setAttribute("refY",3);marker.setAttribute("orient","auto");const p=document.createElementNS("http://www.w3.org/2000/svg","path");p.setAttribute("d","M0,0 L0,6 L9,3 z");p.setAttribute("fill","#64748b");marker.appendChild(p);defs.appendChild(marker);svg.appendChild(defs);
   const edgeLayer=document.createElementNS("http://www.w3.org/2000/svg","g");edgeLayer.id="builderEdgeLayer";svg.appendChild(edgeLayer);builderEdges.forEach(e=>drawBuilderEdge(edgeLayer,e));
   if(builderConnecting&&builderTempPoint){const t=document.createElementNS("http://www.w3.org/2000/svg","path");const s=builderPositions[builderConnecting];t.setAttribute("d",`M ${s.x+80} ${s.y} L ${builderTempPoint.x} ${builderTempPoint.y}`);t.setAttribute("class","builder-temp");edgeLayer.appendChild(t)}

@@ -36,14 +36,32 @@ async function saveCurrentProject(customName = null) {
       showProjectsNotice("Saving to cloud...", "info");
       let projectId = currentExport.id;
 
-      // 1. Upsert project header
+      // 1. Upsert project header (include JSONB backup of costs, baselines & statusUpdates)
+      const activityCostsBackup = {};
+      (currentExport.activities || []).forEach(a => {
+        activityCostsBackup[a.id] = {
+          a_cost: Number(a.a_cost) || 0,
+          m_cost: Number(a.m_cost) || 0,
+          b_cost: Number(a.b_cost) || 0,
+          fixed_cost: Number(a.fixed_cost) || 0,
+          daily_rate: Number(a.daily_rate) || 0
+        };
+      });
+
       const projectPayload = {
         user_id: user.id,
         name: currentExport.name || "Untitled Project",
         description: currentExport.description || "",
         settings: {
           ...currentExport.settings,
-          activeMethod: currentExport.activeMethod
+          activeMethod: currentExport.activeMethod || currentExport.settings?.activeMethod || 1,
+          activeMode: currentExport.activeMode || currentExport.settings?.activeMode || "schedule",
+          costIntegratedMode: !!(currentExport.settings?.costIntegratedMode),
+          activityCosts: activityCostsBackup,
+          baselines: currentExport.baselines || [],
+          activeBaselineId: currentExport.activeBaselineId || null,
+          statusUpdates: currentExport.statusUpdates || [],
+          activeStatusUpdateId: currentExport.activeStatusUpdateId || null
         },
         updated_at: new Date().toISOString()
       };
@@ -67,7 +85,7 @@ async function saveCurrentProject(customName = null) {
         projectState.id = projectId;
       }
 
-      // 2. Persist Activities
+      // 2. Persist Activities (including cost estimates)
       await client.from("activities").delete().eq("project_id", projectId);
       if (currentExport.activities && currentExport.activities.length > 0) {
         const actsToInsert = currentExport.activities.map(a => ({
@@ -77,10 +95,119 @@ async function saveCurrentProject(customName = null) {
           a: a.a,
           m: a.m,
           b: a.b,
-          predecessors: a.predecessors || []
+          predecessors: a.predecessors || [],
+          cost_a: (a.a_cost !== undefined && a.a_cost !== null) ? Number(a.a_cost) : null,
+          cost_m: (a.m_cost !== undefined && a.m_cost !== null) ? Number(a.m_cost) : null,
+          cost_b: (a.b_cost !== undefined && a.b_cost !== null) ? Number(a.b_cost) : null,
+          fixed_cost: (a.fixed_cost !== undefined && a.fixed_cost !== null) ? Number(a.fixed_cost) : null,
+          daily_rate: (a.daily_rate !== undefined && a.daily_rate !== null) ? Number(a.daily_rate) : null,
+          percent_complete: Number(a.percent_complete) || 0,
+          actual_cost: Number(a.actual_cost) || 0,
+          actual_start: a.actual_start || null,
+          actual_finish: a.actual_finish || null
         }));
         const { error: actErr } = await client.from("activities").insert(actsToInsert);
-        if (actErr) throw actErr;
+        if (actErr) {
+          // Fallback: insert without extended columns if schema doesn't have them yet
+          console.warn("Retrying activities insert without extended columns:", actErr.message);
+          const basicActs = currentExport.activities.map(a => ({
+            project_id: projectId,
+            activity_name: a.id,
+            description: a.description || "",
+            a: a.a,
+            m: a.m,
+            b: a.b,
+            predecessors: a.predecessors || []
+          }));
+          const { error: basicErr } = await client.from("activities").insert(basicActs);
+          if (basicErr) throw basicErr;
+        }
+      }
+
+      // 2b. Persist Dedicated Activity Costs (if table exists)
+      try {
+        const costItems = (currentExport.activities || [])
+          .filter(a => a.a_cost !== undefined || a.m_cost !== undefined || a.b_cost !== undefined
+                    || a.fixed_cost !== undefined || a.daily_rate !== undefined)
+          .map(a => ({
+            project_id: projectId,
+            activity_id: a.id,
+            cost_a: Number(a.a_cost) || 0,
+            cost_m: Number(a.m_cost) || 0,
+            cost_b: Number(a.b_cost) || 0,
+            fixed_cost: Number(a.fixed_cost) || 0,
+            daily_rate: Number(a.daily_rate) || 0
+          }));
+        if (costItems.length > 0) {
+          await client.from("activity_costs").delete().eq("project_id", projectId);
+          const { error: costInsErr } = await client.from("activity_costs").insert(costItems);
+          if (costInsErr) {
+            console.warn("Retrying activity_costs insert without fixed_cost/daily_rate:", costInsErr.message);
+            const basicCostItems = costItems.map(({ project_id, activity_id, cost_a, cost_m, cost_b }) => ({
+              project_id, activity_id, cost_a, cost_m, cost_b
+            }));
+            await client.from("activity_costs").insert(basicCostItems);
+          }
+        }
+      } catch (costErr) {
+        console.warn("Activity costs table save skipped:", costErr.message);
+      }
+
+      // 2c. Persist Baselines (if any exist)
+      const isUuid = (val) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(val || ""));
+      try {
+        if (currentExport.baselines && currentExport.baselines.length > 0) {
+          await client.from("project_baselines").delete().eq("project_id", projectId);
+          const baseToInsert = currentExport.baselines.map((b, idx) => ({
+            id: isUuid(b.id) ? b.id : undefined,
+            project_id: projectId,
+            version: b.version || (idx + 1),
+            name: b.name || `Baseline v${idx + 1}`,
+            snapshot: b.snapshot || b,
+            created_at: b.createdAt || new Date().toISOString()
+          }));
+          await client.from("project_baselines").insert(baseToInsert);
+        }
+      } catch (baseErr) {
+        console.warn("Baselines table save skipped:", baseErr.message);
+      }
+
+      // 2d. Persist Status Updates & Progress
+      try {
+        if (currentExport.statusUpdates && currentExport.statusUpdates.length > 0) {
+          await client.from("status_updates").delete().eq("project_id", projectId);
+          for (const su of currentExport.statusUpdates) {
+            const { data: suInserted, error: suErr } = await client
+              .from("status_updates")
+              .insert([{
+                project_id: projectId,
+                baseline_id: isUuid(su.baselineId) ? su.baselineId : null,
+                status_date: su.statusDate,
+                notes: su.notes || "",
+                summary: su.summary || {}
+              }])
+              .select("id")
+              .single();
+
+            if (!suErr && suInserted && Array.isArray(su.activities)) {
+              const progItems = su.activities.map(act => ({
+                status_update_id: suInserted.id,
+                activity_id: act.id,
+                percent_complete: Number(act.percentComplete ?? act.percent_complete) || 0,
+                actual_start: act.actualStart || act.actual_start || null,
+                actual_finish: act.actualFinish || act.actual_finish || null,
+                actual_cost: Number(act.actualCost ?? act.actual_cost) || 0,
+                remaining_duration_override: act.remainingDurationOverride !== undefined ? Number(act.remainingDurationOverride) : null,
+                note: act.note || ""
+              }));
+              if (progItems.length > 0) {
+                await client.from("activity_progress").insert(progItems);
+              }
+            }
+          }
+        }
+      } catch (progErr) {
+        console.warn("Status updates table save skipped:", progErr.message);
       }
 
       // 3. Persist Connections (Method 2)
@@ -182,28 +309,144 @@ async function loadProjectById(projectId) {
         }
       });
 
+      // 4b. Fetch Optional Activity Costs
+      let actCostMap = {};
+      try {
+        const { data: cData } = await client.from("activity_costs").select("*").eq("project_id", projectId);
+        if (cData) {
+          cData.forEach(c => { actCostMap[c.activity_id] = c; });
+        }
+      } catch (_) {}
+
+      // 4c. Fetch Optional Baselines
+      let loadedBaselines = [];
+      try {
+        const { data: bData } = await client
+          .from("project_baselines")
+          .select("*")
+          .eq("project_id", projectId)
+          .order("version", { ascending: true });
+        if (bData && bData.length) {
+          loadedBaselines = bData.map(b => ({
+            id: b.id,
+            version: b.version,
+            name: b.name,
+            createdAt: b.created_at,
+            snapshot: b.snapshot
+          }));
+        }
+      } catch (_) {}
+
+      // 4d. Fetch Optional Status Updates & Progress
+      let loadedStatusUpdates = [];
+      try {
+        const { data: suData } = await client
+          .from("status_updates")
+          .select("*")
+          .eq("project_id", projectId)
+          .order("status_date", { ascending: true });
+
+        if (suData && suData.length) {
+          for (const su of suData) {
+            let actsProgress = [];
+            try {
+              const { data: pData } = await client
+                .from("activity_progress")
+                .select("*")
+                .eq("status_update_id", su.id);
+              if (pData) {
+                actsProgress = pData.map(p => ({
+                  id: p.activity_id,
+                  percentComplete: Number(p.percent_complete) || 0,
+                  actualStart: p.actual_start || null,
+                  actualFinish: p.actual_finish || null,
+                  actualCost: Number(p.actual_cost) || 0,
+                  remainingDurationOverride: p.remaining_duration_override !== null ? Number(p.remaining_duration_override) : null,
+                  note: p.note || ""
+                }));
+              }
+            } catch (_) {}
+
+            loadedStatusUpdates.push({
+              id: su.id,
+              baselineId: su.baseline_id,
+              statusDate: su.status_date,
+              createdAt: su.created_at,
+              notes: su.notes || "",
+              summary: su.summary || {},
+              activities: actsProgress
+            });
+          }
+        }
+      } catch (_) {}
+
+      // Fallback to JSONB backup in proj.settings if optional tables returned empty
+      const backupCosts = proj.settings?.activityCosts || {};
+      if (loadedBaselines.length === 0 && Array.isArray(proj.settings?.baselines) && proj.settings.baselines.length > 0) {
+        loadedBaselines = proj.settings.baselines;
+      }
+      if (loadedStatusUpdates.length === 0 && Array.isArray(proj.settings?.statusUpdates) && proj.settings.statusUpdates.length > 0) {
+        loadedStatusUpdates = proj.settings.statusUpdates;
+      }
+
       const structuredProject = {
         id: proj.id,
         name: proj.name,
         description: proj.description || "",
         settings: proj.settings || {},
         activeMethod: proj.settings?.activeMethod || 1,
-        activities: (acts || []).map(a => ({
-          id: a.activity_name,
-          description: a.description || "",
-          a: Number(a.a),
-          m: Number(a.m),
-          b: Number(a.b),
-          predecessors: a.predecessors || []
-        })),
-        layout: { positions: m1Positions },
-        method2: {
-          activities: (acts || []).map(a => ({
+        activeMode: proj.settings?.activeMode || "schedule",
+        baselines: loadedBaselines,
+        activeBaselineId: proj.settings?.activeBaselineId || (loadedBaselines[0]?.id || null),
+        statusUpdates: loadedStatusUpdates,
+        activeStatusUpdateId: proj.settings?.activeStatusUpdateId || (loadedStatusUpdates[0]?.id || null),
+        activities: (acts || []).map(a => {
+          const costRow = actCostMap[a.activity_name] || {};
+          const bCost = backupCosts[a.activity_name] || {};
+          const cA = a.cost_a ?? costRow.cost_a ?? bCost.a_cost;
+          const cM = a.cost_m ?? costRow.cost_m ?? bCost.m_cost;
+          const cB = a.cost_b ?? costRow.cost_b ?? bCost.b_cost;
+          const fC = a.fixed_cost ?? costRow.fixed_cost ?? bCost.fixed_cost;
+          const dR = a.daily_rate ?? costRow.daily_rate ?? bCost.daily_rate;
+          return {
             id: a.activity_name,
+            description: a.description || "",
             a: Number(a.a),
             m: Number(a.m),
-            b: Number(a.b)
-          })),
+            b: Number(a.b),
+            predecessors: a.predecessors || [],
+            a_cost: cA !== undefined && cA !== null ? Number(cA) : 0,
+            m_cost: cM !== undefined && cM !== null ? Number(cM) : 0,
+            b_cost: cB !== undefined && cB !== null ? Number(cB) : 0,
+            fixed_cost: fC !== undefined && fC !== null ? Number(fC) : 0,
+            daily_rate: dR !== undefined && dR !== null ? Number(dR) : 0,
+            percent_complete: Number(a.percent_complete) || 0,
+            actual_cost: Number(a.actual_cost) || 0,
+            actual_start: a.actual_start || null,
+            actual_finish: a.actual_finish || null
+          };
+        }),
+        layout: { positions: m1Positions },
+        method2: {
+          activities: (acts || []).map(a => {
+            const costRow = actCostMap[a.activity_name] || {};
+            const cA = a.cost_a !== null && a.cost_a !== undefined ? a.cost_a : costRow.cost_a;
+            const cM = a.cost_m !== null && a.cost_m !== undefined ? a.cost_m : costRow.cost_m;
+            const cB = a.cost_b !== null && a.cost_b !== undefined ? a.cost_b : costRow.cost_b;
+            const fC = a.fixed_cost !== null && a.fixed_cost !== undefined ? a.fixed_cost : costRow.fixed_cost;
+            const dR = a.daily_rate !== null && a.daily_rate !== undefined ? a.daily_rate : costRow.daily_rate;
+            return {
+              id: a.activity_name,
+              a: Number(a.a),
+              m: Number(a.m),
+              b: Number(a.b),
+              a_cost: cA !== undefined && cA !== null ? Number(cA) : 0,
+              m_cost: cM !== undefined && cM !== null ? Number(cM) : 0,
+              b_cost: cB !== undefined && cB !== null ? Number(cB) : 0,
+              fixed_cost: fC !== undefined && fC !== null ? Number(fC) : 0,
+              daily_rate: dR !== undefined && dR !== null ? Number(dR) : 0
+            };
+          }),
           edges: (conns || []).map(c => ({
             from: c.source_activity,
             to: c.target_activity

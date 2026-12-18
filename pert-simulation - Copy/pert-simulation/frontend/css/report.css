@@ -64,17 +64,20 @@
 }
 
 .report-kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 14px;
   margin-bottom: 28px;
 }
 
 .report-kpi-card {
+  flex: 1 1 180px;
+  min-width: 170px;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
   border-radius: 8px;
   padding: 14px 16px;
+  box-sizing: border-box;
 }
 
 .report-kpi-label {

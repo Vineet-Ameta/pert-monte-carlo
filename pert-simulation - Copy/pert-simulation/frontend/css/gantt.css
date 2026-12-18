@@ -115,12 +115,36 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  border-left: 1px dashed #e2e8f0;
+  border-left: 1px dashed #cbd5e1;
   font-size: 11px;
   color: #64748b;
-  padding-left: 4px;
-  padding-top: 6px;
+  padding: 6px 2px;
+  box-sizing: border-box;
+  text-align: center;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   pointer-events: none;
+}
+
+.gantt-tick-day {
+  display: block;
+  font-weight: 700;
+  font-size: 11px;
+  color: #1e293b;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gantt-tick-date {
+  display: block;
+  font-size: 10px;
+  color: #64748b;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .gantt-timeline-tick.weekend {
@@ -305,3 +329,53 @@
   padding: 1px 3px;
   border-radius: 2px;
 }
+
+/* =========================================================
+   STAGE 7: GANTT BASELINE, PROGRESS FILL & STATUS LINE
+   ========================================================= */
+.gantt-baseline-bar {
+  position: absolute;
+  top: 1px;
+  height: 26px;
+  border-radius: 6px;
+  background: #e2e8f0;
+  border: 1px dashed #94a3b8;
+  opacity: 0.85;
+  z-index: 1;
+}
+
+.gantt-progress-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.28);
+  border-radius: 4px 0 0 4px;
+  pointer-events: none;
+}
+
+.gantt-status-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #dc2626;
+  border-left: 2px dashed #b91c1c;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.gantt-status-line-badge {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+}
+

@@ -35,12 +35,31 @@
 </div>
 
 <div id="workspaceView" class="container">
-<div class="method-selection-row">
-<div class="method-selection-title">Choose Input Method</div>
-<button id="method1Btn" class="method-btn active" onclick="setMethod(1)"><strong>Method 1 — Tabular Input</strong><span>Enter activity, predecessor, a, m and b in a table.</span></button>
-<button id="method2Btn" class="method-btn" onclick="setMethod(2)"><strong>Method 2 — Visual Network Input</strong><span>Add activity cards and connect them with arrows.</span></button>
-</div>
-</div>
+  <!-- Top-Level Mode Navigation (Stage 1) -->
+  <div class="project-mode-nav-container">
+    <div class="project-mode-tabs">
+      <button id="modeScheduleBtn" class="mode-tab-btn active" data-mode="schedule" onclick="setProjectMode('schedule')">
+        <span class="mode-icon">📅</span>
+        <span class="mode-text">Schedule</span>
+      </button>
+      <button id="modeCostBtn" class="mode-tab-btn" data-mode="cost" onclick="setProjectMode('cost')">
+        <span class="mode-icon">💰</span>
+        <span class="mode-text">Cost</span>
+      </button>
+      <button id="modeEvmBtn" class="mode-tab-btn" data-mode="evm" onclick="setProjectMode('evm')">
+        <span class="mode-icon">📈</span>
+        <span class="mode-text">Progress &amp; EVM</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- SCHEDULE WORKSPACE (Existing Schedule Application, 100% Unchanged) -->
+  <div id="scheduleModeContainer">
+    <div class="method-selection-row">
+      <div class="method-selection-title">Choose Input Method</div>
+      <button id="method1Btn" class="method-btn active" onclick="setMethod(1)"><strong>Method 1 — Tabular Input</strong><span>Enter activity, predecessor, a, m and b in a table.</span></button>
+      <button id="method2Btn" class="method-btn" onclick="setMethod(2)"><strong>Method 2 — Visual Network Input</strong><span>Add activity cards and connect them with arrows.</span></button>
+    </div>
 
 <div class="card" id="inputSection">
 <div class="cardhead"><h2 id="inputSectionTitle">1. Activity Input</h2><p>Enter activity relationships and duration estimates.</p></div>
@@ -62,10 +81,10 @@
 <div class="card" id="networkSection" style="display:none">
 <div class="cardhead"><h2>2. Activity Network</h2><p>Network generated from the tabular predecessor relationships. Drag boxes to improve the layout.</p></div>
 <div class="content">
-<div class="toolbar"><div class="help"><b>Drag & drop:</b> move activity boxes. Use the green input and blue output handles to connect activities. Click an arrow and press <b>Delete</b> or <b>Backspace</b> to remove it. Use ✎ / × on cards to edit or delete activities.</div><div class="buttons"><button class="secondary" onclick="resetLayout()">Reset Layout</button><button id="prev" class="secondary" onclick="prevSim()" disabled>← Previous</button><button id="next" class="secondary" onclick="nextSim()" disabled>Next →</button></div></div>
+<div class="toolbar"><div class="help"><b>Drag & drop:</b> move activity boxes. Use the green input and blue output handles to connect activities. Click an arrow and press <b>Delete</b> or <b>Backspace</b> to remove it. Use ✎ / × on cards to edit or delete activities.</div><div class="buttons"><div class="zoom-controls-wrapper" style="display:inline-flex;align-items:center;gap:4px;background:#f8fafc;padding:3px 6px;border-radius:6px;border:1px solid #cbd5e1;margin-right:6px;"><span style="font-size:11px;font-weight:700;color:#64748b;margin-right:2px;">Zoom:</span><button class="secondary btn-xs" style="padding:4px 8px;font-size:11px;" onclick="pertZoom.zoomIn()" title="Zoom In">🔍+ In</button><button class="secondary btn-xs" style="padding:4px 8px;font-size:11px;" onclick="pertZoom.zoomOut()" title="Zoom Out">🔍- Out</button><button class="secondary btn-xs" style="padding:4px 8px;font-size:11px;" onclick="pertZoom.resetZoom()" title="Reset Zoom">100%</button><button class="secondary btn-xs" style="padding:4px 8px;font-size:11px;" onclick="pertZoom.fitToView()" title="Fit Network to View">⛶ Fit</button><span id="diagramZoomBadge" style="font-size:11px;font-weight:800;color:#1e293b;padding:2px 6px;background:#ffffff;border-radius:4px;border:1px solid #cbd5e1;">100%</span></div><button class="secondary" onclick="resetLayout()">Reset Layout</button><button id="prev" class="secondary" onclick="prevSim()" disabled>← Previous</button><button id="next" class="secondary" onclick="nextSim()" disabled>Next →</button></div></div>
 <div style="margin-top:12px;font-weight:bold">Current Simulation: <span id="simDisplay">—</span></div>
 </div>
-<div class="diagram"><svg id="diagram" width="1500" height="700"></svg></div>
+<div class="diagram"><svg id="diagram" width="3200" height="1300"></svg></div>
 </div>
 
 <div class="card" id="visualBuilderSection" style="display:none">
@@ -77,6 +96,7 @@
     <button class="secondary" onclick="addBuilderActivity()">+ Add Activity</button>
     <button class="secondary" onclick="resetBuilder()">Reset Network</button>
     <button class="secondary" onclick="loadBuilderExample()">Load Sample</button>
+    <div class="zoom-controls-wrapper" style="display:inline-flex;align-items:center;gap:4px;background:#f8fafc;padding:3px 6px;border-radius:6px;border:1px solid #cbd5e1;"><span style="font-size:11px;font-weight:700;color:#64748b;margin-right:2px;">Zoom:</span><button class="secondary btn-xs" style="padding:4px 8px;font-size:11px;" onclick="pertBuilderZoom.zoomIn()" title="Zoom In">🔍+ In</button><button class="secondary btn-xs" style="padding:4px 8px;font-size:11px;" onclick="pertBuilderZoom.zoomOut()" title="Zoom Out">🔍- Out</button><button class="secondary btn-xs" style="padding:4px 8px;font-size:11px;" onclick="pertBuilderZoom.resetZoom()" title="Reset Zoom">100%</button><button class="secondary btn-xs" style="padding:4px 8px;font-size:11px;" onclick="pertBuilderZoom.fitToView()" title="Fit Network to View">⛶ Fit</button><span id="builderZoomBadge" style="font-size:11px;font-weight:800;color:#1e293b;padding:2px 6px;background:#ffffff;border-radius:4px;border:1px solid #cbd5e1;">100%</span></div>
     <div class="control" style="width:150px"><label>Simulations</label><input id="builderSimulations" type="number" min="1" value="1200"></div><div class="control" style="width:150px"><label>Required Duration</label><input id="builderRequired" type="number" min="0" value="19"></div><button class="primary" onclick="runBuilderAll()">RUN PERT ANALYSIS</button>
   </div>
 </div>
@@ -88,7 +108,7 @@
     <button id="builderNext" class="secondary" onclick="builderNextSimulation()" disabled>Next →</button>
   </div>
 </div>
-<div class="builder-canvas" id="builderCanvas"><svg id="builderSvg" width="1500" height="680"></svg></div>
+<div class="builder-canvas" id="builderCanvas"><svg id="builderSvg" width="3200" height="1300"></svg></div>
 </div>
 </div>
 <div class="card" id="resultsSection" style="display:none">
@@ -183,11 +203,220 @@
     </div>
   </div>
 </div>
-<div class="content">
   <div id="reportSheetContainer"></div>
 </div>
+</div> <!-- End #reportSection -->
+</div> <!-- End #scheduleModeContainer -->
+
+<!-- COST WORKSPACE (Feature B - Stages 3 & 4) -->
+<div id="costModeContainer" style="display:none">
+  <div class="method-selection-row">
+    <div class="method-selection-title">Choose Input Method (Cost)</div>
+    <button id="costMethod1Btn" class="method-btn active" onclick="pertCost.setMethod(1)">
+      <strong>Method 1 — Tabular Cost Input</strong>
+      <span>Enter optimistic, most likely, and pessimistic cost estimates per activity.</span>
+    </button>
+    <button id="costMethod2Btn" class="method-btn" onclick="pertCost.setMethod(2)">
+      <strong>Method 2 — Cost Network Viewer</strong>
+      <span>View activity network cards with cost badges and top cost drivers highlighted.</span>
+    </button>
+  </div>
+
+  <!-- Cost Method 1: Input Table -->
+  <div class="card" id="costInputSection">
+    <div class="cardhead">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+        <div>
+          <h2>1. Activity Cost Estimates</h2>
+          <p>Three-point cost estimates for probabilistic project cost modeling (Beta-PERT distribution).</p>
+        </div>
+        <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#334155;cursor:pointer;">
+            <input type="checkbox" id="costIntegratedModeToggle" onchange="pertCost.setIntegratedMode(this.checked)" style="width:16px;height:16px;cursor:pointer;">
+            <span>Integrated Cost-Duration Mode (Fixed + Daily Rate × Duration)</span>
+          </label>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <label style="font-size:13px;font-weight:700;color:#475569;">Currency:</label>
+            <select id="costCurrencySelect" onchange="pertCost.setCurrency(this.value)" style="padding:6px 12px;border-radius:6px;border:1px solid #cbd5e1;font-weight:700;">
+              <option value="₹">₹ (INR)</option>
+              <option value="$">$ (USD)</option>
+              <option value="€">€ (EUR)</option>
+              <option value="£">£ (GBP)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="content">
+      <div class="note" style="border-left-color:#10b981;background:#ecfdf5;color:#065f46;">
+        <strong>Note on Cost Modeling:</strong> Total project cost is the sum of activity costs. Unlike schedule duration, cost does not propagate sequentially (no ES/EF or critical path). Instead, <strong>Cost Drivers</strong> and <strong>Sensitivity Rankings</strong> identify the activities driving total budget uncertainty.
+      </div>
+      <div class="wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Activity</th>
+              <th>Description</th>
+              <th>Duration Te</th>
+              <th>Optimistic Cost (a)</th>
+              <th>Most Likely Cost (m)</th>
+              <th>Pessimistic Cost (b)</th>
+              <th>Expected Cost</th>
+              <th>Cost Std Dev</th>
+            </tr>
+          </thead>
+          <tbody id="costInputBody"></tbody>
+        </table>
+      </div>
+      <div class="controls method1-controls" style="margin-top:18px;">
+        <div class="control" style="width:180px;"><label>Simulations</label><input id="costSimCount" type="number" min="1" value="1200"></div>
+        <div class="control" style="width:200px;"><label>Required Project Budget</label><input id="costReqBudget" type="number" min="0" placeholder="e.g. 50000"></div>
+        <button class="primary" onclick="pertCost.runAll()">RUN COST SIMULATIONS</button>
+        <button class="secondary" onclick="pertCost.runOne()">RUN ONE SIMULATION</button>
+      </div>
+      <div id="costError" class="error"></div>
+    </div>
+  </div>
+
+  <!-- Cost Method 2: Cost Network Canvas -->
+  <div class="card" id="costNetworkSection" style="display:none">
+    <div class="cardhead">
+      <h2>2. Cost Network Diagram</h2>
+      <p>Visual network diagram showing cost allocations and highlighting primary cost drivers.</p>
+    </div>
+    <div class="content">
+      <div class="toolbar">
+        <div class="help"><b>Cost Network:</b> Displays activities with expected or simulated costs. Amber borders identify top cost drivers.</div>
+        <div class="buttons">
+          <div class="zoom-controls-wrapper" style="display:inline-flex;align-items:center;gap:4px;background:#f8fafc;padding:3px 6px;border-radius:6px;border:1px solid #cbd5e1;">
+            <span style="font-size:11px;font-weight:700;color:#64748b;margin-right:2px;">Zoom:</span>
+            <button class="secondary btn-xs" onclick="pertCostZoom.zoomIn()">🔍+ In</button>
+            <button class="secondary btn-xs" onclick="pertCostZoom.zoomOut()">🔍- Out</button>
+            <button class="secondary btn-xs" onclick="pertCostZoom.resetZoom()">100%</button>
+            <button class="secondary btn-xs" onclick="pertCostZoom.fitToView()">⛶ Fit</button>
+            <span id="costZoomBadge" style="font-size:11px;font-weight:800;padding:2px 6px;background:#fff;border-radius:4px;border:1px solid #cbd5e1;">100%</span>
+          </div>
+        </div>
+      </div>
+      <div class="diagram"><svg id="costDiagram" width="3200" height="1300"></svg></div>
+    </div>
+  </div>
+
+  <!-- Cost Results Section (Parity with Schedule Results) -->
+  <div class="card" id="costResultsSection" style="display:none">
+    <div class="cardhead">
+      <h2>3. Cost Simulation Results</h2>
+      <p>Simulated cost values per activity and statistical metrics across all simulation iterations.</p>
+    </div>
+    <div class="content">
+      <div class="wrap">
+        <table class="results">
+          <thead>
+            <tr>
+              <th>Activity</th>
+              <th>Cost a</th>
+              <th>Cost m</th>
+              <th>Cost b</th>
+              <th>Alpha</th>
+              <th>Beta</th>
+              <th>Simulated Cost</th>
+              <th>Expected Cost</th>
+              <th>Std Dev</th>
+              <th>Cost Driver Rank</th>
+              <th>Share of Total Cost</th>
+            </tr>
+          </thead>
+          <tbody id="costResultBody"></tbody>
+        </table>
+      </div>
+
+      <!-- Simulation Navigation Bar -->
+      <div id="costSimControls" class="simulation-nav-row" style="display:none">
+        <button id="costPrevBtn" class="secondary" onclick="pertCost.prevSim()" disabled>← Previous Simulation</button>
+        <span>Simulation <b id="costSimDisplay">—</b></span>
+        <button id="costNextBtn" class="primary" onclick="pertCost.nextSim()" disabled>Next Simulation →</button>
+      </div>
+
+      <!-- Statistical KPI Cards -->
+      <div class="stats">
+        <div class="stat"><div class="label">Completed Cost Simulations</div><div id="costStatCompleted" class="value">0</div></div>
+        <div class="stat"><div class="label">Current Simulation Cost</div><div id="costStatCurrent" class="value">—</div></div>
+        <div class="stat"><div class="label">Average Project Cost</div><div id="costStatAverage" class="value">—</div></div>
+        <div class="stat"><div class="label">Maximum Project Cost</div><div id="costStatMax" class="value">—</div></div>
+        <div class="stat"><div class="label">Minimum Project Cost</div><div id="costStatMin" class="value">—</div></div>
+        <div class="stat"><div class="label">Required Project Budget</div><div id="costStatRequiredDisplay" class="value editable-stat" title="Click to edit">—</div></div>
+        <div class="stat"><div class="label">Probability of Staying Within Budget</div><div id="costStatProbability" class="value editable-stat" title="Click to edit">—</div></div>
+        <div class="stat path"><div class="label">Primary Cost Driver</div><div id="costStatTopDriver" class="value">—</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cost Distribution & Drivers Section -->
+  <div class="card" id="costChartSection" style="display:none">
+    <div class="cardhead">
+      <h2>4. Project Cost Distribution & Sensitivity Drivers</h2>
+      <p>Probabilistic distribution of total project cost and tornado sensitivity ranking of key cost drivers.</p>
+    </div>
+    <div class="content">
+      <!-- Reference Costs -->
+      <div class="refs">
+        <div class="ref green"><b>Optimistic Project Cost (Σ a)</b><strong id="refCostA">—</strong><small>Sum of all optimistic cost estimates</small></div>
+        <div class="ref blue"><b>Most Likely Project Cost (Σ m)</b><strong id="refCostM">—</strong><small>Sum of all most likely cost estimates</small></div>
+        <div class="ref red"><b>Pessimistic Project Cost (Σ b)</b><strong id="refCostB">—</strong><small>Sum of all pessimistic cost estimates</small></div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+        <!-- Histogram -->
+        <div class="chartbox">
+          <div class="charttitle">
+            <div><h3>Simulated Project Cost Distribution</h3><p>Frequency of simulations falling in each cost bracket</p></div>
+            <div class="total">Runs: <b id="costChartCount">0</b></div>
+          </div>
+          <div id="costChart" class="chart"><div class="empty"><strong>No cost simulations yet</strong>Click <b>RUN COST SIMULATIONS</b> to compute.</div></div>
+          <div class="legend">
+            <span><i class="dot dg"></i>Below Most Likely</span>
+            <span><i class="dot db"></i>Most Likely Range</span>
+            <span><i class="dot dr"></i>Above Most Likely</span>
+          </div>
+        </div>
+
+        <!-- Cost Drivers Tornado Chart -->
+        <div class="chartbox">
+          <div class="charttitle">
+            <div><h3>Cost Drivers Tornado (Variance Share)</h3><p>Activities ranked by contribution to overall project cost uncertainty</p></div>
+          </div>
+          <div id="costDriversChart" style="padding:15px;min-height:440px;display:flex;flex-direction:column;gap:10px;justify-content:center;">
+            <div class="empty" style="position:static;transform:none;"><strong>No drivers data yet</strong>Run simulations to identify cost drivers.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Cumulative Cost S-Curve (Stage 9) -->
+      <div class="chartbox" style="margin-top:24px;">
+        <div class="charttitle">
+          <div>
+            <h3>Cumulative Cost S-Curve (Cash Flow Over Time)</h3>
+            <p>Planned cumulative spend over project timeline with P10/P90 Monte Carlo confidence envelope</p>
+          </div>
+          <div class="legend" style="margin:0;gap:14px;flex-wrap:wrap;">
+            <span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;"><span style="display:inline-block;width:18px;height:3px;background:#059669;border-top:2px dashed #059669;"></span>Planned (CPM)</span>
+            <span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;"><span style="display:inline-block;width:18px;height:3px;background:#0284c7;"></span>Median (P50)</span>
+            <span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;"><span style="display:inline-block;width:18px;height:12px;background:#38bdf833;border:1px solid #0284c7;"></span>P10 – P90 Envelope</span>
+          </div>
+        </div>
+        <div id="costSCurveChart" style="min-height:360px;position:relative;padding:15px 10px;">
+          <div class="empty" style="position:static;transform:none;"><strong>No S-Curve data yet</strong>Run cost simulations to generate cumulative cash flow curves.</div>
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
+
+<!-- PROGRESS TRACKING & EVM WORKSPACE (Features A & C - Stages 5, 6 & 7) -->
+<div id="evmModeContainer" style="display:none">
+  <!-- Dynamic Progress & EVM Workspace -->
 </div>
+</div> <!-- End #workspaceView -->
 
 <!-- DEDICATED DASHBOARD VIEW -->
 <div id="dashboardView" class="container dashboard-container" style="display:none">
@@ -370,6 +599,8 @@
 <script src="js/method2.js"></script>
 <script src="js/charts.js"></script>
 <script src="js/network.js"></script>
+<script src="js/cost.js"></script>
+<script src="js/evm.js"></script>
 <script src="js/gantt.js"></script>
 <script src="js/reports.js"></script>
 <script src="js/app.js"></script>

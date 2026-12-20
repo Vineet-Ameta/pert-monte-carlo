@@ -124,6 +124,23 @@
         <button type="submit" id="resetSubmitBtn" class="primary">Send Reset Link</button>
       </div>
     </form>
+
+    <!-- Set New Password Form (Recovery) -->
+    <form id="authNewPasswordForm" style="display:none" onsubmit="pertAuth.handleNewPasswordSubmit(event)">
+      <p class="auth-note">Set a new password for your account.</p>
+      <div class="auth-field">
+        <label>New Password</label>
+        <input id="newPasswordInput" type="password" placeholder="Min. 6 characters" required autocomplete="new-password">
+      </div>
+      <div class="auth-field">
+        <label>Confirm New Password</label>
+        <input id="newPasswordConfirmInput" type="password" placeholder="Re-enter new password" required autocomplete="new-password">
+      </div>
+      <div class="auth-actions">
+        <button type="button" class="secondary" onclick="pertAuth.closeModal()">Cancel</button>
+        <button type="submit" id="newPasswordSubmitBtn" class="primary">Update Password</button>
+      </div>
+    </form>
   </div>
 </div>
 

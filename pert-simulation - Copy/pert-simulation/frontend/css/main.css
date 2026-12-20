@@ -22,7 +22,8 @@ svg{display:block}.activity-node{fill:#fff;stroke:#334155;stroke-width:2}.critic
 .results{min-width:1250px}.critical-yes{background:#fee2e2;color:#991b1b;font-weight:bold}.critical-no{background:#ecfdf5;color:#166534}.sum-high{background:#fecaca;color:#991b1b;font-weight:bold}.sum-mid{background:#fef3c7;color:#92400e;font-weight:bold}.sum-low{background:#dcfce7;color:#166534;font-weight:bold}
 .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-top:22px}.stat{border:1px solid #dbe3ee;border-radius:10px;padding:16px;text-align:center}.label{font-size:12px;color:#64748b;margin-bottom:7px}.value{font-size:23px;font-weight:bold}.path{grid-column:span 2}.path .value{font-size:17px}
 .refs{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:24px}.ref{border:1px solid #e2e8f0;border-radius:12px;padding:18px;text-align:center}.ref b{display:block;font-size:12px;color:#64748b}.ref strong{display:block;font-size:30px;margin:8px}.ref small{color:#64748b}.green{border-top:4px solid #16a34a}.green strong{color:#15803d}.blue{border-top:4px solid #2563eb}.blue strong{color:#1d4ed8}.red{border-top:4px solid #dc2626}.red strong{color:#b91c1c}
-.chartbox{border:1px solid #e2e8f0;border-radius:14px;padding:22px}.charttitle{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}.charttitle h3{margin:0}.charttitle p{margin:5px 0 0;color:#64748b;font-size:13px}.total{background:#f1f5f9;padding:9px 14px;border-radius:8px;color:#64748b}
+.chartbox{border:1px solid #e2e8f0;border-radius:14px;padding:22px;min-width:0;max-width:100%;overflow:hidden}.charttitle{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;flex-wrap:wrap;gap:10px}.charttitle h3{margin:0}.charttitle p{margin:5px 0 0;color:#64748b;font-size:13px}.total{background:#f1f5f9;padding:9px 14px;border-radius:8px;color:#64748b}
+.cost-charts-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:20px;align-items:start}
 .chart{height:440px;display:flex;align-items:flex-end;gap:5px;padding:40px 20px 60px 55px;position:relative;border-left:2px solid #334155;border-bottom:2px solid #334155;background:repeating-linear-gradient(to top,transparent 0,transparent 79px,#e5e7eb 80px);overflow-x:auto}
 .barwrap{height:100%;flex:1;min-width:75px;max-width:150px;display:flex;align-items:flex-end;justify-content:center;position:relative}.bar{width:92%;min-height:2px;border-radius:7px 7px 0 0;position:relative}.bar.green{background:linear-gradient(180deg,#86efac,#22c55e)}.bar.blue{background:linear-gradient(180deg,#93c5fd,#3b82f6)}.bar.red{background:linear-gradient(180deg,#fca5a5,#ef4444)}.count{position:absolute;top:-28px;left:50%;transform:translateX(-50%);font-size:13px;font-weight:800}.range{position:absolute;bottom:-47px;left:50%;transform:translateX(-50%);width:110px;text-align:center;font-size:11px;color:#475569;white-space:nowrap}
 .legend{display:flex;justify-content:center;gap:25px;margin-top:18px;flex-wrap:wrap}.legend span{font-size:12px;color:#475569}.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px}.dg{background:#22c55e}.db{background:#3b82f6}.dr{background:#ef4444}
@@ -173,9 +174,17 @@ svg{display:block}.activity-node{fill:#fff;stroke:#334155;stroke-width:2}.critic
    PROJECT MODE SWITCHER: Schedule | Cost | Progress & EVM (Stage 1)
    ========================================================= */
 .project-mode-nav-container {
+  position: sticky;
+  top: 0;
+  z-index: 900;
   display: flex;
   justify-content: center;
   margin: 8px 0 24px;
+  padding: 10px 12px;
+  background: rgba(248, 250, 252, 0.94);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid #e2e8f0;
+  border-radius: 0 0 12px 12px;
 }
 .project-mode-tabs {
   display: inline-flex;

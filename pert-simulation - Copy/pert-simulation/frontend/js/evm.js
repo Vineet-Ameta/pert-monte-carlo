@@ -91,7 +91,7 @@
   // ---------------------------------------------------------
   // 1. Baseline Management (Stage 5)
   // ---------------------------------------------------------
-  function setBaseline(name = null) {
+  function setBaseline(name = null, customStartDate = null) {
     if (!window.projectState) return null;
     const acts = (window.projectState.activities || []).map(a => ({
       ...a,
@@ -114,7 +114,14 @@
     }
     const cpmActs = (computed && computed.valid) ? computed.activities : acts;
 
-    const projStart = parseDate(window.projectState.settings?.startDate) || new Date();
+    if (customStartDate) {
+      if (!window.projectState.settings) window.projectState.settings = {};
+      window.projectState.settings.startDate = customStartDate;
+      const startInput = document.getElementById("projectStartDate");
+      if (startInput) startInput.value = customStartDate;
+    }
+
+    const projStart = parseDate(customStartDate || window.projectState.settings?.startDate) || new Date();
     const calType = window.projectState.settings?.calendarType || "calendar";
 
     const snapshotActivities = cpmActs.map(a => {
@@ -807,6 +814,8 @@
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button class="primary" onclick="pertEvm.openNewBaselineModal()">📌 Set New Baseline</button>
             <button class="secondary" onclick="pertEvm.openNewUpdateModal()">📝 Record Status Update</button>
+            <button class="secondary" onclick="pertExcel.openImport('updates')">📂 Import Updates CSV / Excel</button>
+            <button class="secondary" onclick="pertExcel.downloadUpdatesTemplate()">⬇ Updates Template</button>
             ${update && updates.length > 1 ? `<button class="secondary" onclick="pertEvm.copyFromPreviousUpdate()" title="Copy progress from the immediately preceding update">📋 Copy from Previous</button>` : ""}
           </div>
         </div>
@@ -940,13 +949,16 @@
 
         <!-- ACTIVITY PROGRESS TABLE (Editable) -->
         <div class="card">
-          <div class="cardhead" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;">
+          <div class="cardhead" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
             <div>
               <h2>4. Activity Progress & Actuals Table</h2>
               <p>Update % Complete, Actual Dates, Actual Costs, and Remaining Duration overrides for status snapshot <b>${update.statusDate}</b>.</p>
             </div>
-            <div style="font-size:12px;color:#64748b;">
-              💡 <em>Remaining duration = Beta sample scaled by remaining fraction, unless overridden.</em>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <button class="secondary btn-xs" onclick="pertExcel.openImport('updates')">📂 Upload Updates CSV / Excel</button>
+              <button class="secondary btn-xs" onclick="pertEvm.exportCurrentUpdate()">⬇ Download Update (.xlsx)</button>
+              <button class="secondary btn-xs" onclick="pertExcel.downloadUpdatesTemplate()">⬇ Template</button>
+              <span style="font-size:12px;color:#64748b;">💡 <em>Remaining duration = Beta sample scaled by remaining fraction, unless overridden.</em></span>
             </div>
           </div>
           <div class="content">
@@ -1010,7 +1022,12 @@
                 </tbody>
               </table>
             </div>
-            <div style="margin-top:14px;display:flex;justify-content:flex-end;">
+            <div style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="secondary" onclick="pertExcel.openImport('updates')">📂 Import Updates CSV / Excel</button>
+                <button class="secondary" onclick="pertEvm.exportCurrentUpdate()">⬇ Download Update (.xlsx)</button>
+                <button class="secondary" onclick="pertExcel.downloadUpdatesTemplate()">⬇ Updates Template</button>
+              </div>
               <button class="primary" onclick="pertEvm.saveActiveUpdate()">💾 Save Progress Changes</button>
             </div>
             ${(metrics.spi === null || metrics.cpi === null) ? `
@@ -1199,15 +1216,92 @@
     },
 
     openNewBaselineModal: function() {
+      const existing = document.getElementById("evmNewBaselineModal");
+      if (existing) existing.remove();
+
       const v = (window.projectState?.baselines || []).length + 1;
-      const defaultName = `Baseline v${v} (${formatDateIso(new Date())})`;
-      let name = defaultName;
-      if (typeof prompt === "function") {
-        const res = prompt("Enter a name for this baseline:", defaultName);
-        if (res !== null) name = res.trim() || defaultName;
-        else return;
+      const defaultDate = window.projectState?.settings?.startDate || formatDateIso(new Date());
+      const defaultName = `Baseline v${v} (${defaultDate})`;
+
+      const overlay = document.createElement("div");
+      overlay.id = "evmNewBaselineModal";
+      overlay.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:9999;display:flex;align-items:center;justify-content:center;";
+      overlay.innerHTML = `
+        <div style="background:#fff;border-radius:12px;padding:24px 28px;max-width:440px;width:92%;box-shadow:0 20px 50px rgba(0,0,0,0.22);font-family:inherit;">
+          <h3 style="margin:0 0 6px;font-size:18px;color:#0f172a;">📌 Set New Project Baseline</h3>
+          <p style="margin:0 0 18px;font-size:13px;color:#64748b;">Choose any baseline start date (past, present, or future) to freeze planned dates and compute CPI, SPI, and PV accurately.</p>
+          <div style="margin-bottom:14px;">
+            <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Baseline Name</label>
+            <input id="evmBaselineNameInput" type="text" value="${defaultName}" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px;font-weight:600;">
+          </div>
+          <div style="margin-bottom:20px;">
+            <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:5px;">Baseline Start Date</label>
+            <input id="evmBaselineDateInput" type="date" value="${defaultDate}" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px;font-weight:600;">
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:10px;">
+            <button type="button" class="secondary" onclick="document.getElementById('evmNewBaselineModal').remove()">Cancel</button>
+            <button type="button" id="evmConfirmBaselineBtn" class="primary">Set Baseline</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(overlay);
+      overlay.addEventListener("click", (e) => { if (e.target === overlay) overlay.remove(); });
+      document.getElementById("evmConfirmBaselineBtn").addEventListener("click", () => {
+        const chosenDate = document.getElementById("evmBaselineDateInput")?.value || defaultDate;
+        const chosenName = (document.getElementById("evmBaselineNameInput")?.value || "").trim() || `Baseline v${v} (${chosenDate})`;
+        overlay.remove();
+        setBaseline(chosenName, chosenDate);
+      });
+    },
+
+    exportCurrentUpdate: function() {
+      if (typeof XLSX === "undefined") {
+        alert("SheetJS library not loaded. Please check your internet connection.");
+        return;
       }
-      setBaseline(name);
+      const baseline = getActiveBaseline();
+      const update = getActiveStatusUpdate();
+      if (!baseline || !update) {
+        alert("Please set a Baseline and Status Update first.");
+        return;
+      }
+      const metrics = calculateEvmMetrics(baseline, update);
+      const actMetricMap = {};
+      (metrics.activityMetrics || []).forEach(am => { actMetricMap[am.id] = am; });
+      const baseActMap = {};
+      (baseline.snapshot?.activities || []).forEach(ba => { baseActMap[ba.id] = ba; });
+
+      const rows = [
+        ["Activity", "Baseline Start", "Baseline Finish", "% Complete", "Actual Cost", "Actual Start", "Actual Finish", "Status Date", "PV", "EV", "SPI", "CPI", "Notes"]
+      ];
+      (update.activities || []).forEach(rec => {
+        const ba = baseActMap[rec.id] || {};
+        const am = actMetricMap[rec.id] || {};
+        rows.push([
+          rec.id,
+          ba.plannedStartStr || "",
+          ba.plannedFinishStr || "",
+          rec.percentComplete ?? 0,
+          rec.actualCost ?? 0,
+          rec.actualStart || "",
+          rec.actualFinish || "",
+          update.statusDate || "",
+          Number((am.pv || 0).toFixed(2)),
+          Number((am.ev || 0).toFixed(2)),
+          am.spi !== null && am.spi !== undefined ? Number(am.spi.toFixed(3)) : "n/a",
+          am.cpi !== null && am.cpi !== undefined ? Number(am.cpi.toFixed(3)) : "n/a",
+          rec.note || ""
+        ]);
+      });
+
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      ws["!cols"] = [{ wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 10 }, { wch: 10 }, { wch: 24 }];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Activity Updates");
+      XLSX.writeFile(wb, `status_update_${update.statusDate || "export"}.xlsx`);
+      if (typeof showProjectsNotice === "function") {
+        showProjectsNotice("Activity status update exported to Excel.", "success");
+      }
     },
 
     openNewUpdateModal: function() {

@@ -42,7 +42,10 @@ async function signUp(email, password) {
 
   const { data, error } = await client.auth.signUp({
     email: email.trim(),
-    password: password
+    password: password,
+    options: {
+      emailRedirectTo: window.location.origin
+    }
   });
 
   if (error) throw error;
@@ -127,6 +130,9 @@ function continueAsGuest() {
   }
   updateAuthUI();
   closeAuthModal();
+  if (typeof pertDashboard !== "undefined" && typeof pertDashboard.refresh === "function") {
+    pertDashboard.refresh();
+  }
 }
 
 // ---------------------------------------------------------
@@ -152,6 +158,7 @@ function switchAuthTab(tab) {
   const loginForm = document.getElementById("authLoginForm");
   const signupForm = document.getElementById("authSignupForm");
   const resetForm = document.getElementById("authResetForm");
+  const newPassForm = document.getElementById("authNewPasswordForm");
 
   const tabLogin = document.getElementById("authTabLogin");
   const tabSignup = document.getElementById("authTabSignup");
@@ -160,6 +167,7 @@ function switchAuthTab(tab) {
   if (loginForm) loginForm.style.display = tab === "login" ? "block" : "none";
   if (signupForm) signupForm.style.display = tab === "signup" ? "block" : "none";
   if (resetForm) resetForm.style.display = tab === "reset" ? "block" : "none";
+  if (newPassForm) newPassForm.style.display = tab === "newpassword" ? "block" : "none";
 
   if (tabLogin) tabLogin.className = tab === "login" ? "auth-tab active" : "auth-tab";
   if (tabSignup) tabSignup.className = tab === "signup" ? "auth-tab active" : "auth-tab";
@@ -231,7 +239,7 @@ async function handleLoginSubmit(e) {
   try {
     const btn = document.getElementById("loginSubmitBtn");
     if (btn) btn.disabled = true;
-    showAuthMessage("");
+    clearAuthMessages();
 
     await signIn(email, password);
     closeAuthModal();
@@ -267,7 +275,7 @@ async function handleSignupSubmit(e) {
   try {
     const btn = document.getElementById("signupSubmitBtn");
     if (btn) btn.disabled = true;
-    showAuthMessage("");
+    clearAuthMessages();
 
     const data = await signUp(email, password);
     if (data?.user && !data?.session) {
@@ -296,7 +304,7 @@ async function handleResetSubmit(e) {
   try {
     const btn = document.getElementById("resetSubmitBtn");
     if (btn) btn.disabled = true;
-    showAuthMessage("");
+    clearAuthMessages();
 
     await resetPassword(email);
     showAuthMessage("Password reset email sent! Please check your inbox.", "success");
@@ -304,6 +312,44 @@ async function handleResetSubmit(e) {
     showAuthMessage(err.message || "Failed to send password reset email.");
   } finally {
     const btn = document.getElementById("resetSubmitBtn");
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function handleNewPasswordSubmit(e) {
+  if (e) e.preventDefault();
+  const newPass = document.getElementById("newPasswordInput")?.value || "";
+  const confirm = document.getElementById("newPasswordConfirmInput")?.value || "";
+
+  if (!newPass || newPass.length < 6) {
+    showAuthMessage("New password must be at least 6 characters long.");
+    return;
+  }
+  if (newPass !== confirm) {
+    showAuthMessage("Passwords do not match.");
+    return;
+  }
+
+  const client = initSupabaseClient();
+  if (!client) {
+    showAuthMessage("Supabase is not configured.");
+    return;
+  }
+
+  try {
+    const btn = document.getElementById("newPasswordSubmitBtn");
+    if (btn) btn.disabled = true;
+    clearAuthMessages();
+
+    const { error } = await client.auth.updateUser({ password: newPass });
+    if (error) throw error;
+
+    showAuthMessage("Password updated successfully! You are now signed in.", "success");
+    setTimeout(() => closeAuthModal(), 1200);
+  } catch (err) {
+    showAuthMessage(err.message || "Failed to update password.");
+  } finally {
+    const btn = document.getElementById("newPasswordSubmitBtn");
     if (btn) btn.disabled = false;
   }
 }
@@ -336,7 +382,7 @@ async function initAuth() {
         }
       }
 
-      client.auth.onAuthStateChange((_event, session) => {
+      client.auth.onAuthStateChange((event, session) => {
         if (session?.user) {
           currentUser = session.user;
           isGuest = false;
@@ -362,6 +408,13 @@ async function initAuth() {
           }
         }
         updateAuthUI();
+        if (event === "PASSWORD_RECOVERY") {
+          openAuthModal("newpassword");
+          showAuthMessage("Enter your new password below.", "success");
+        }
+        if ((event === "SIGNED_IN" || event === "SIGNED_OUT") && typeof pertDashboard !== "undefined" && typeof pertDashboard.refresh === "function") {
+          pertDashboard.refresh();
+        }
       });
     } catch (e) {
       console.warn("Session check error (offline or unreachable):", e.message || e);
@@ -410,7 +463,8 @@ window.pertAuth = {
   switchTab: switchAuthTab,
   handleLoginSubmit,
   handleSignupSubmit,
-  handleResetSubmit
+  handleResetSubmit,
+  handleNewPasswordSubmit
 };
 
 document.addEventListener("DOMContentLoaded", initAuth);

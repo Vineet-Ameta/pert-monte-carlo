@@ -1132,6 +1132,140 @@
 
     renderSCurve: renderCostSCurve,
 
+    loadSample: function() {
+      const SAMPLE_COSTS = {
+        A: { description: "Site Preparation",        a_cost: 8000,  m_cost: 10000, b_cost: 14000, fixed_cost: 4000,  daily_rate: 3000 },
+        B: { description: "Foundation & Excavation", a_cost: 18000, m_cost: 24000, b_cost: 34000, fixed_cost: 8000,  daily_rate: 4000 },
+        C: { description: "Structural Framing",      a_cost: 14000, m_cost: 18000, b_cost: 25000, fixed_cost: 6000,  daily_rate: 4000 },
+        D: { description: "Mechanical & Piping",     a_cost: 22000, m_cost: 30000, b_cost: 45000, fixed_cost: 10000, daily_rate: 4000 },
+        E: { description: "Electrical & Controls",   a_cost: 12000, m_cost: 16000, b_cost: 22000, fixed_cost: 5500,  daily_rate: 3500 },
+        F: { description: "Exterior & Roofing",      a_cost: 10000, m_cost: 14000, b_cost: 21000, fixed_cost: 5000,  daily_rate: 3000 },
+        G: { description: "Interior Fit-Out",        a_cost: 16000, m_cost: 22000, b_cost: 32000, fixed_cost: 6000,  daily_rate: 4000 },
+        H: { description: "Testing & Commissioning", a_cost: 15000, m_cost: 20000, b_cost: 28000, fixed_cost: 5000,  daily_rate: 2500 }
+      };
+
+      let acts = getActivities();
+      if (!acts || acts.length === 0) {
+        if (typeof loadExample === "function") loadExample();
+        if (typeof exportProjectState === "function") exportProjectState();
+        acts = getActivities();
+      }
+
+      let expectedTotal = 0;
+      acts.forEach((act, idx) => {
+        const key = String(act.id || "").trim().toUpperCase();
+        const preset = SAMPLE_COSTS[key] || {
+          description: act.description || `Work Package ${act.id}`,
+          a_cost: 10000 + (idx % 4) * 3000,
+          m_cost: 15000 + (idx % 4) * 4000,
+          b_cost: 22000 + (idx % 4) * 6000,
+          fixed_cost: 5000,
+          daily_rate: 2500
+        };
+        if (!act.description) syncCostToAllStates(act.id, "description", preset.description);
+        ["a_cost", "m_cost", "b_cost", "fixed_cost", "daily_rate"].forEach(f => {
+          syncCostToAllStates(act.id, f, preset[f]);
+        });
+        if (!act.description && window.projectState?.activities) {
+          const p = window.projectState.activities.find(x => x.id === act.id);
+          if (p) p.description = preset.description;
+        }
+        expectedTotal += (preset.a_cost + 4 * preset.m_cost + preset.b_cost) / 6;
+      });
+
+      const reqEl = document.getElementById("costReqBudget");
+      if (reqEl) reqEl.value = Math.round(expectedTotal * 1.05);
+
+      renderCostTable();
+      this.runAll();
+      if (typeof showProjectsNotice === "function") {
+        showProjectsNotice("Loaded sample cost estimates and ran simulation.", "success");
+      }
+    },
+
+    exportAnalysis: function() {
+      if (typeof XLSX === "undefined") {
+        alert("SheetJS library not loaded. Please check your internet connection.");
+        return;
+      }
+      const acts = getActivities();
+      if (!acts || !acts.length) {
+        alert("No cost activities to export.");
+        return;
+      }
+      const statsData = window.projectState?.cost?.stats || null;
+      const isIntegrated = !!(window.projectState?.settings?.costIntegratedMode);
+      const curr = getCurrency();
+
+      const wb = XLSX.utils.book_new();
+
+      // Sheet 1: Summary & KPIs
+      const reqBudget = Number(document.getElementById("costReqBudget")?.value || 0);
+      const summaryRows = [
+        ["PERT Cost Analysis Report", ""],
+        ["Project Name", window.projectState?.name || "Untitled Project"],
+        ["Currency", curr],
+        ["Cost Mode", isIntegrated ? "Integrated (Fixed + Daily Rate × Duration)" : "Direct 3-Point Cost"],
+        ["Completed Simulations", costSimulations.length || 0],
+        ["", ""],
+        ["Metric", "Value"]
+      ];
+      if (statsData) {
+        const sorted = [...(window.projectState?.cost?.projectCosts || [])].sort((a, b) => a - b);
+        const pct = p => sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] : 0;
+        const withinCount = reqBudget > 0 ? sorted.filter(c => c <= reqBudget).length : 0;
+        const probPct = sorted.length && reqBudget > 0 ? ((withinCount / sorted.length) * 100).toFixed(1) + "%" : "—";
+        summaryRows.push(
+          ["Average Project Cost", Number((statsData.mean || 0).toFixed(2))],
+          ["Minimum Project Cost", Number((statsData.min || 0).toFixed(2))],
+          ["Maximum Project Cost", Number((statsData.max || 0).toFixed(2))],
+          ["Standard Deviation", Number((statsData.sd || 0).toFixed(2))],
+          ["P10 Cost", Number(pct(0.10).toFixed(2))],
+          ["P50 (Median) Cost", Number(pct(0.50).toFixed(2))],
+          ["P80 Cost", Number(pct(0.80).toFixed(2))],
+          ["P90 Cost", Number(pct(0.90).toFixed(2))],
+          ["Required Budget", reqBudget || "—"],
+          ["Probability Within Budget", probPct],
+          ["Primary Cost Driver", statsData.drivers?.[0]?.id || "—"]
+        );
+      }
+      const wsSummary = XLSX.utils.aoa_to_sheet(summaryRows);
+      wsSummary["!cols"] = [{ wch: 28 }, { wch: 26 }];
+      XLSX.utils.book_append_sheet(wb, wsSummary, "Cost Summary");
+
+      // Sheet 2: Activity Cost Estimates
+      const actHeader = ["Activity", "Description", "Duration Te", "Optimistic Cost (a)", "Most Likely Cost (m)", "Pessimistic Cost (b)", "Fixed Cost", "Daily Rate", "Expected Cost", "Cost Std Dev"];
+      const actRows = [actHeader];
+      acts.forEach(a => {
+        const teDur = (((Number(a.a) || 0) + 4 * (Number(a.m) || 0) + (Number(a.b) || 0)) / 6);
+        const ac = Number(a.a_cost) || 0, mc = Number(a.m_cost) || 0, bc = Number(a.b_cost) || 0;
+        const fc = Number(a.fixed_cost) || 0, dr = Number(a.daily_rate) || 0;
+        const expCost = isIntegrated ? (fc + dr * teDur) : ((ac + 4 * mc + bc) / 6);
+        const sdCost = isIntegrated ? (dr * (((Number(a.b) || 0) - (Number(a.a) || 0)) / 6)) : ((bc - ac) / 6);
+        actRows.push([a.id, a.description || "", Number(teDur.toFixed(2)), ac, mc, bc, fc, dr, Number(expCost.toFixed(2)), Number(sdCost.toFixed(2))]);
+      });
+      const wsActs = XLSX.utils.aoa_to_sheet(actRows);
+      wsActs["!cols"] = [{ wch: 12 }, { wch: 24 }, { wch: 12 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 14 }];
+      XLSX.utils.book_append_sheet(wb, wsActs, "Activity Costs");
+
+      // Sheet 3: Cost Drivers
+      if (statsData?.drivers?.length) {
+        const drvRows = [["Rank", "Activity", "Description", "Variance Share (%)", "Pearson Correlation (r)", "Cost Std Dev"]];
+        statsData.drivers.forEach((d, idx) => {
+          drvRows.push([idx + 1, d.id, d.description || "", Number((d.varianceShare || 0).toFixed(2)), Number((d.correlation || 0).toFixed(4)), Number((d.sdCost || 0).toFixed(2))]);
+        });
+        const wsDrv = XLSX.utils.aoa_to_sheet(drvRows);
+        wsDrv["!cols"] = [{ wch: 8 }, { wch: 12 }, { wch: 24 }, { wch: 18 }, { wch: 22 }, { wch: 16 }];
+        XLSX.utils.book_append_sheet(wb, wsDrv, "Cost Drivers");
+      }
+
+      const safeName = (window.projectState?.name || "pert_cost_analysis").replace(/[^a-z0-9_-]+/gi, "_").toLowerCase();
+      XLSX.writeFile(wb, `${safeName}_cost_analysis.xlsx`);
+      if (typeof showProjectsNotice === "function") {
+        showProjectsNotice("Cost analysis exported to Excel.", "success");
+      }
+    },
+
     getStats: function() {
       return window.projectState?.cost?.stats || null;
     }

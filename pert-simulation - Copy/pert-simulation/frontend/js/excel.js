@@ -12,16 +12,24 @@
 
 // ---- Column auto-detection maps ----
 const COL_ALIASES = {
-  activity: ["activity", "activity name", "task", "task name", "id", "code", "name", "wbs"],
+  activity: ["activity", "activity id", "activity name", "task", "task id", "task name", "id", "code", "name", "wbs"],
   a:        ["a", "optimistic", "optimistic (a)", "opt", "min", "minimum", "o", "to"],
   m:        ["m", "most likely", "most likely (m)", "ml", "mode", "most_likely", "tm", "modal"],
   b:        ["b", "pessimistic", "pessimistic (b)", "pess", "max", "maximum", "p", "tp"],
   predecessors: ["predecessor", "predecessors", "pred", "preds", "dependencies",
                  "depends on", "dependency", "previous", "after", "requires"],
-  description:  ["description", "desc", "details", "notes", "task description", "comment"],
-  cost_a:       ["cost a", "cost_a", "cost opt", "cost optimistic", "optimistic cost", "cost (a)", "a_cost", "cost a (opt)", "cost a (optimistic)"],
-  cost_m:       ["cost m", "cost_m", "cost ml", "cost most likely", "most likely cost", "cost (m)", "m_cost", "cost m (most likely)"],
-  cost_b:       ["cost b", "cost_b", "cost pess", "cost pessimistic", "pessimistic cost", "cost (b)", "b_cost", "cost b (pess)", "cost b (pessimistic)"]
+  description:  ["description", "desc", "details", "activity description", "task description", "comment"],
+  cost_a:       ["cost a", "cost_a", "cost opt", "cost optimistic", "optimistic cost", "optimistic cost (a)", "cost (a)", "a_cost", "cost a (opt)", "cost a (optimistic)", "budgeted cost", "planned cost", "budgeted total cost"],
+  cost_m:       ["cost m", "cost_m", "cost ml", "cost most likely", "most likely cost", "most likely cost (m)", "cost (m)", "m_cost", "cost m (most likely)"],
+  cost_b:       ["cost b", "cost_b", "cost pess", "cost pessimistic", "pessimistic cost", "pessimistic cost (b)", "cost (b)", "b_cost", "cost b (pess)", "cost b (pessimistic)"],
+  fixed_cost:   ["fixed cost", "fixed_cost", "fixed", "base cost"],
+  daily_rate:   ["daily rate", "daily_rate", "rate", "cost per day", "rate/day"],
+  percent_complete: ["% complete", "percent complete", "percent_complete", "progress", "progress %", "pct complete", "complete %", "activity % complete", "physical % complete", "duration % complete"],
+  actual_cost:  ["actual cost", "actual_cost", "ac", "actual total cost", "cost to date", "spent", "actual"],
+  actual_start: ["actual start", "actual_start", "act start", "actual start date", "actual_start_date"],
+  actual_finish:["actual finish", "actual_finish", "act finish", "actual finish date", "actual_finish_date"],
+  status_date:  ["status date", "status_date", "data date", "update date", "as of date"],
+  notes:        ["notes", "note", "remarks", "comments", "status note"]
 };
 
 function detectColumn(headers) {
@@ -235,7 +243,179 @@ function downloadExcelTemplate() {
   XLSX.writeFile(wb, "pert_template.xlsx");
 }
 
+function downloadCostTemplate() {
+  if (typeof XLSX === "undefined") {
+    alert("SheetJS library not loaded. Please check your internet connection.");
+    return;
+  }
+  const templateData = [
+    ["Activity", "Description", "Cost A (Opt)", "Cost M (Most Likely)", "Cost B (Pess)", "Fixed Cost", "Daily Rate"],
+    ["A", "Site Preparation",        8000,  10000, 14000, 4000,  3000],
+    ["B", "Foundation & Excavation", 18000, 24000, 34000, 8000,  4000],
+    ["C", "Structural Framing",      14000, 18000, 25000, 6000,  4000],
+    ["D", "Mechanical & Piping",     22000, 30000, 45000, 10000, 4000],
+    ["E", "Electrical & Controls",   12000, 16000, 22000, 5500,  3500],
+    ["F", "Exterior & Roofing",      10000, 14000, 21000, 5000,  3000],
+    ["G", "Interior Fit-Out",        16000, 22000, 32000, 6000,  4000],
+    ["H", "Testing & Commissioning", 15000, 20000, 28000, 5000,  2500]
+  ];
+  const ws = XLSX.utils.aoa_to_sheet(templateData);
+  ws["!cols"] = [{ wch: 12 }, { wch: 24 }, { wch: 16 }, { wch: 20 }, { wch: 16 }, { wch: 14 }, { wch: 14 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Cost Estimates");
+  XLSX.writeFile(wb, "pert_cost_template.xlsx");
+}
+
+function downloadUpdatesTemplate() {
+  if (typeof XLSX === "undefined") {
+    alert("SheetJS library not loaded. Please check your internet connection.");
+    return;
+  }
+  const today = new Date().toISOString().slice(0, 10);
+  const templateData = [
+    ["Activity", "% Complete", "Actual Cost", "Actual Start", "Actual Finish", "Status Date", "Notes"],
+    ["A", 100, 10500, today, today, today, "Completed on site"],
+    ["B", 75,  19000, today, "",    today, "Excavation 75% done"],
+    ["C", 25,  4500,  today, "",    today, "Framing started"],
+    ["D", 0,   0,     "",    "",    today, "Pending"]
+  ];
+  const ws = XLSX.utils.aoa_to_sheet(templateData);
+  ws["!cols"] = [{ wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 26 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Status Updates");
+  XLSX.writeFile(wb, "pert_updates_template.xlsx");
+}
+
+function downloadActiveTemplate() {
+  if (_importMode === "cost") return downloadCostTemplate();
+  if (_importMode === "updates") return downloadUpdatesTemplate();
+  return downloadExcelTemplate();
+}
+
+// ---- Helpers for Cost & Updates parsing ----
+function normalizeExcelDate(val) {
+  if (val === null || val === undefined || val === "") return null;
+  if (typeof val === "number" && val > 20000 && val < 90000) {
+    const utcDays = Math.floor(val - 25569);
+    const d = new Date(utcDays * 86400 * 1000);
+    return isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+  }
+  const s = String(val).trim();
+  if (!s) return null;
+  const d = new Date(s);
+  if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+  return s;
+}
+
+function parsePercentValue(val) {
+  if (val === null || val === undefined || val === "") return 0;
+  const s = String(val).trim();
+  const hasPct = s.includes("%");
+  const num = Number(s.replace(/%/g, "").trim());
+  if (isNaN(num)) return NaN;
+  if (!hasPct && num > 0 && num < 1) return Math.round(num * 10000) / 100;
+  return num;
+}
+
+function parseNumberSafe(val, fallback = 0) {
+  if (val === null || val === undefined || val === "") return fallback;
+  const cleaned = String(val).replace(/[₹$€£,\s]/g, "").trim();
+  if (cleaned === "") return fallback;
+  const n = Number(cleaned);
+  return isNaN(n) ? NaN : n;
+}
+
+function buildCostRows(rows) {
+  if (!rows || rows.length < 2) return [];
+  const colMap = detectColumn(rows[0]);
+  const out = [];
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i];
+    if (row.every(c => c === "" || c === null || c === undefined)) continue;
+    const id = colMap.activity >= 0 ? String(row[colMap.activity] || "").trim() : "";
+    if (!id) continue;
+    const aVal = colMap.cost_a >= 0 ? parseNumberSafe(row[colMap.cost_a], 0) : 0;
+    const mVal = colMap.cost_m >= 0 && row[colMap.cost_m] !== "" ? parseNumberSafe(row[colMap.cost_m], aVal) : aVal;
+    const bVal = colMap.cost_b >= 0 && row[colMap.cost_b] !== "" ? parseNumberSafe(row[colMap.cost_b], mVal) : mVal;
+    const fixedVal = colMap.fixed_cost >= 0 ? parseNumberSafe(row[colMap.fixed_cost], 0) : 0;
+    const rateVal = colMap.daily_rate >= 0 ? parseNumberSafe(row[colMap.daily_rate], 0) : 0;
+    out.push({
+      _row: i + 1,
+      id,
+      description: colMap.description >= 0 ? String(row[colMap.description] || "").trim() : "",
+      a_cost: aVal,
+      m_cost: mVal,
+      b_cost: bVal,
+      fixed_cost: fixedVal,
+      daily_rate: rateVal
+    });
+  }
+  return out;
+}
+
+function validateCostRows(items) {
+  const checks = [];
+  const errors = [];
+  checks.push({ label: "File contains at least one cost row", pass: items.length > 0 });
+  if (!items.length) return { checks, errors, valid: false };
+
+  const nonNumeric = items.filter(x => [x.a_cost, x.m_cost, x.b_cost, x.fixed_cost, x.daily_rate].some(v => isNaN(v)));
+  checks.push({ label: "All cost values are numeric", pass: nonNumeric.length === 0 });
+  nonNumeric.slice(0, 20).forEach(x => errors.push({ row: x._row, msg: `Non-numeric cost for "${x.id}"` }));
+
+  const negVals = items.filter(x => x.a_cost < 0 || x.m_cost < 0 || x.b_cost < 0 || x.fixed_cost < 0 || x.daily_rate < 0);
+  checks.push({ label: "All cost values are ≥ 0", pass: negVals.length === 0 });
+  negVals.slice(0, 20).forEach(x => errors.push({ row: x._row, msg: `Negative cost for "${x.id}"` }));
+
+  const orderFail = items.filter(x => !isNaN(x.a_cost) && !isNaN(x.m_cost) && !isNaN(x.b_cost) && !(x.a_cost <= x.m_cost && x.m_cost <= x.b_cost));
+  checks.push({ label: "Cost order: a_cost ≤ m_cost ≤ b_cost", pass: orderFail.length === 0 });
+  orderFail.slice(0, 20).forEach(x => errors.push({ row: x._row, msg: `Invalid cost order for "${x.id}": ${x.a_cost}, ${x.m_cost}, ${x.b_cost}` }));
+
+  return { checks, errors, valid: checks.every(c => c.pass) };
+}
+
+function buildUpdateRows(rows) {
+  if (!rows || rows.length < 2) return [];
+  const colMap = detectColumn(rows[0]);
+  const out = [];
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i];
+    if (row.every(c => c === "" || c === null || c === undefined)) continue;
+    const id = colMap.activity >= 0 ? String(row[colMap.activity] || "").trim() : "";
+    if (!id) continue;
+    out.push({
+      _row: i + 1,
+      id,
+      percentComplete: colMap.percent_complete >= 0 ? parsePercentValue(row[colMap.percent_complete]) : 0,
+      actualCost: colMap.actual_cost >= 0 ? parseNumberSafe(row[colMap.actual_cost], 0) : 0,
+      actualStart: colMap.actual_start >= 0 ? normalizeExcelDate(row[colMap.actual_start]) : null,
+      actualFinish: colMap.actual_finish >= 0 ? normalizeExcelDate(row[colMap.actual_finish]) : null,
+      statusDate: colMap.status_date >= 0 ? normalizeExcelDate(row[colMap.status_date]) : null,
+      note: colMap.notes >= 0 ? String(row[colMap.notes] || "").trim() : ""
+    });
+  }
+  return out;
+}
+
+function validateUpdateRows(items) {
+  const checks = [];
+  const errors = [];
+  checks.push({ label: "File contains at least one status row", pass: items.length > 0 });
+  if (!items.length) return { checks, errors, valid: false };
+
+  const badPct = items.filter(x => isNaN(x.percentComplete) || x.percentComplete < 0 || x.percentComplete > 100);
+  checks.push({ label: "% Complete values are between 0 and 100", pass: badPct.length === 0 });
+  badPct.slice(0, 20).forEach(x => errors.push({ row: x._row, msg: `Invalid % Complete for "${x.id}": ${x.percentComplete}` }));
+
+  const badAc = items.filter(x => isNaN(x.actualCost) || x.actualCost < 0);
+  checks.push({ label: "Actual Cost values are numeric and ≥ 0", pass: badAc.length === 0 });
+  badAc.slice(0, 20).forEach(x => errors.push({ row: x._row, msg: `Invalid Actual Cost for "${x.id}": ${x.actualCost}` }));
+
+  return { checks, errors, valid: checks.every(c => c.pass) };
+}
+
 // ---- Main import flow ----
+let _importMode = "schedule";
 let _parsedRows = null;
 let _parsedActs = null;
 
@@ -248,12 +428,61 @@ async function handleImportFile(file) {
   const commitBtn = document.getElementById("importCommitBtn");
   const statusEl = document.getElementById("importStatus");
 
+  const previewHead = document.getElementById("importPreviewHead");
   if (statusEl) statusEl.textContent = `Parsing "${file.name}"...`;
   if (previewSection) previewSection.style.display = "none";
 
   try {
     const rows = await parseFile(file);
     _parsedRows = rows;
+
+    if (_importMode === "cost") {
+      _parsedActs = buildCostRows(rows);
+      if (_parsedActs.length === 0) {
+        if (statusEl) statusEl.textContent = "⚠️ No cost rows found. Check your file has a header row and Activity IDs.";
+        return;
+      }
+      const { checks, errors, valid } = validateCostRows(_parsedActs);
+      if (checklistEl) {
+        checklistEl.innerHTML = checks.map(c => `<li class="import-check-item ${c.pass ? 'check-pass' : 'check-fail'}"><span class="check-icon">${c.pass ? "✅" : "❌"}</span><span>${c.label}</span></li>`).join("");
+      }
+      if (errListEl) {
+        errListEl.innerHTML = errors.length === 0 ? "" : `<div class="import-error-list"><strong>Issues to fix:</strong><ul>${errors.map(e => `<li>Row ${e.row}: ${e.msg}</li>`).join("")}</ul></div>`;
+      }
+      if (previewHead) previewHead.innerHTML = "<tr><th>Activity</th><th>Description</th><th>Cost A</th><th>Cost M</th><th>Cost B</th><th>Fixed</th><th>Daily Rate</th></tr>";
+      if (previewBody) {
+        previewBody.innerHTML = _parsedActs.slice(0, 20).map(c => `<tr><td>${escImp(c.id)}</td><td>${escImp(c.description)}</td><td>${c.a_cost}</td><td>${c.m_cost}</td><td>${c.b_cost}</td><td>${c.fixed_cost}</td><td>${c.daily_rate}</td></tr>`).join("");
+      }
+      if (previewSection) previewSection.style.display = "block";
+      if (statusEl) statusEl.textContent = `✅ Parsed ${_parsedActs.length} cost rows from "${file.name}". ${valid ? "Ready to import." : "Fix errors before importing."}`;
+      if (commitBtn) commitBtn.disabled = !valid;
+      return;
+    }
+
+    if (_importMode === "updates") {
+      _parsedActs = buildUpdateRows(rows);
+      if (_parsedActs.length === 0) {
+        if (statusEl) statusEl.textContent = "⚠️ No status update rows found. Check your file has a header row and Activity IDs.";
+        return;
+      }
+      const { checks, errors, valid } = validateUpdateRows(_parsedActs);
+      if (checklistEl) {
+        checklistEl.innerHTML = checks.map(c => `<li class="import-check-item ${c.pass ? 'check-pass' : 'check-fail'}"><span class="check-icon">${c.pass ? "✅" : "❌"}</span><span>${c.label}</span></li>`).join("");
+      }
+      if (errListEl) {
+        errListEl.innerHTML = errors.length === 0 ? "" : `<div class="import-error-list"><strong>Issues to fix:</strong><ul>${errors.map(e => `<li>Row ${e.row}: ${e.msg}</li>`).join("")}</ul></div>`;
+      }
+      if (previewHead) previewHead.innerHTML = "<tr><th>Activity</th><th>% Complete</th><th>Actual Cost</th><th>Actual Start</th><th>Actual Finish</th><th>Notes</th></tr>";
+      if (previewBody) {
+        previewBody.innerHTML = _parsedActs.slice(0, 20).map(u => `<tr><td>${escImp(u.id)}</td><td>${u.percentComplete}%</td><td>${u.actualCost}</td><td>${escImp(u.actualStart || "—")}</td><td>${escImp(u.actualFinish || "—")}</td><td>${escImp(u.note)}</td></tr>`).join("");
+      }
+      if (previewSection) previewSection.style.display = "block";
+      if (statusEl) statusEl.textContent = `✅ Parsed ${_parsedActs.length} status rows from "${file.name}". ${valid ? "Ready to import." : "Fix errors before importing."}`;
+      if (commitBtn) commitBtn.disabled = !valid;
+      return;
+    }
+
+    if (previewHead) previewHead.innerHTML = "<tr><th>Activity</th><th>Description</th><th>a</th><th>m</th><th>b</th><th>Predecessors</th></tr>";
     _parsedActs = buildActivities(rows);
 
     if (_parsedActs.length === 0) {
@@ -313,6 +542,92 @@ function commitImport() {
   const actsToCommit = _parsedActs || (typeof window !== "undefined" && window._parsedActs);
   if (!actsToCommit || actsToCommit.length === 0) return;
 
+  if (_importMode === "cost") {
+    const { valid } = validateCostRows(actsToCommit);
+    if (!valid) { alert("Please fix validation errors before importing."); return; }
+
+    if (!window.projectState.activities || window.projectState.activities.length === 0) {
+      const newActs = actsToCommit.map(c => ({
+        id: c.id, description: c.description || "", a: 1, m: 2, b: 3, predecessors: [],
+        a_cost: c.a_cost, m_cost: c.m_cost, b_cost: c.b_cost, fixed_cost: c.fixed_cost, daily_rate: c.daily_rate
+      }));
+      if (typeof loadProjectIntoState === "function") {
+        loadProjectIntoState({ name: projectState.name || "Imported Cost Project", activities: newActs, settings: { ...projectState.settings }, activeMethod: 1 });
+      } else {
+        window.projectState.activities = newActs;
+      }
+    } else {
+      const byId = new Map();
+      window.projectState.activities.forEach(a => byId.set(String(a.id).trim().toUpperCase(), a));
+      actsToCommit.forEach(c => {
+        const key = String(c.id).trim().toUpperCase();
+        const existing = byId.get(key);
+        if (existing) {
+          existing.a_cost = c.a_cost;
+          existing.m_cost = c.m_cost;
+          existing.b_cost = c.b_cost;
+          existing.fixed_cost = c.fixed_cost;
+          existing.daily_rate = c.daily_rate;
+          if (c.description) existing.description = c.description;
+        } else {
+          window.projectState.activities.push({
+            id: c.id, description: c.description || "", a: 1, m: 2, b: 3, predecessors: [],
+            a_cost: c.a_cost, m_cost: c.m_cost, b_cost: c.b_cost, fixed_cost: c.fixed_cost, daily_rate: c.daily_rate
+          });
+        }
+      });
+      if (typeof importProjectState === "function") importProjectState(window.projectState);
+    }
+
+    if (typeof pertCost !== "undefined") {
+      pertCost.render();
+      pertCost.runAll();
+    }
+    if (typeof closeImportModal === "function") closeImportModal();
+    if (typeof showProjectsNotice === "function") showProjectsNotice(`Imported cost data for ${actsToCommit.length} activities!`, "success");
+    return;
+  }
+
+  if (_importMode === "updates") {
+    const { valid } = validateUpdateRows(actsToCommit);
+    if (!valid) { alert("Please fix validation errors before importing."); return; }
+    if (typeof pertEvm === "undefined") { alert("EVM module is not loaded."); return; }
+
+    const hasBaselines = Array.isArray(window.projectState?.baselines) && window.projectState.baselines.length > 0;
+    if (!hasBaselines) {
+      pertEvm.setBaseline("Baseline v1 (Auto)");
+    }
+    if (!Array.isArray(window.projectState?.baselines) || window.projectState.baselines.length === 0) {
+      alert("Please add activities in Schedule/Cost before importing status updates.");
+      return;
+    }
+
+    const detectedDate = actsToCommit.find(u => u.statusDate)?.statusDate || new Date().toISOString().slice(0, 10);
+    const updateObj = pertEvm.createStatusUpdate(detectedDate, "Imported from Excel/CSV");
+    if (!updateObj) return;
+
+    const byId = new Map();
+    actsToCommit.forEach(u => byId.set(String(u.id).trim().toUpperCase(), u));
+    let matchedCount = 0;
+    (updateObj.activities || []).forEach(rec => {
+      const imp = byId.get(String(rec.id).trim().toUpperCase());
+      if (imp) {
+        rec.percentComplete = Math.max(0, Math.min(100, Number(imp.percentComplete) || 0));
+        rec.actualCost = Math.max(0, Number(imp.actualCost) || 0);
+        if (imp.actualStart) rec.actualStart = imp.actualStart;
+        if (imp.actualFinish) rec.actualFinish = imp.actualFinish;
+        if (imp.note) rec.note = imp.note;
+        matchedCount++;
+      }
+    });
+
+    pertEvm.getMetrics();
+    pertEvm.render();
+    if (typeof closeImportModal === "function") closeImportModal();
+    if (typeof showProjectsNotice === "function") showProjectsNotice(`Imported status update (${matchedCount} activities matched) for ${detectedDate}!`, "success");
+    return;
+  }
+
   const { valid } = validateActivities(actsToCommit);
   if (!valid) {
     alert("Please fix validation errors before importing.");
@@ -357,23 +672,39 @@ function commitImport() {
 }
 
 // ---- Modal open/close ----
-function openImportModal() {
+function openImportModal(mode = "schedule") {
+  _importMode = (mode === "cost" || mode === "updates") ? mode : "schedule";
   const modal = document.getElementById("importModal");
   if (!modal) return;
   modal.style.display = "flex";
   // Reset state
   _parsedRows = null;
   _parsedActs = null;
+  const titleEl = document.getElementById("importModalTitle");
   const statusEl = document.getElementById("importStatus");
   const previewSection = document.getElementById("importPreviewSection");
   const fileInput = document.getElementById("importFileInput");
   const commitBtn = document.getElementById("importCommitBtn");
   const checklistEl = document.getElementById("importChecklist");
   const errListEl = document.getElementById("importErrors");
+  if (titleEl) {
+    titleEl.textContent = _importMode === "cost"
+      ? "📂 Import Cost Estimates from CSV / Excel"
+      : _importMode === "updates"
+      ? "📂 Import Progress / Status Updates from CSV / Excel"
+      : "📂 Import Activities from CSV / Excel";
+  }
+  if (commitBtn) {
+    commitBtn.textContent = _importMode === "cost"
+      ? "Import Cost Estimates"
+      : _importMode === "updates"
+      ? "Import Status Update"
+      : "Import Activities";
+    commitBtn.disabled = true;
+  }
   if (statusEl) statusEl.textContent = "Drop a CSV or Excel file above, or click to browse.";
   if (previewSection) previewSection.style.display = "none";
   if (fileInput) fileInput.value = "";
-  if (commitBtn) commitBtn.disabled = true;
   if (checklistEl) checklistEl.innerHTML = "";
   if (errListEl) errListEl.innerHTML = "";
 }
@@ -414,5 +745,8 @@ window.pertExcel = {
   openImport: openImportModal,
   closeImport: closeImportModal,
   downloadTemplate: downloadExcelTemplate,
+  downloadCostTemplate,
+  downloadUpdatesTemplate,
+  downloadActiveTemplate,
   commitImport
 };
